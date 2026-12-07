@@ -26,3 +26,6 @@ dist-ssr
 # Tauri
 src-tauri/target
 src-tauri/gen/schemas
+
+# Local screenshots from manual UI checks
+/*.png

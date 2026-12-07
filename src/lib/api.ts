@@ -40,6 +40,8 @@ export interface Api {
   getReceiptReview(id: string): Promise<ReceiptReview>;
   approveReceipt(id: string, data: ReceiptApproval): Promise<Expense>;
   saveReceiptDraft(id: string, data: ReceiptApproval): Promise<Expense>;
+  /** Undo an approval or draft: removes the created expense and returns the receipt to the queue. */
+  undoReceiptDecision(receiptId: string, expenseId: string): Promise<void>;
   rejectReceipt(id: string): Promise<void>;
   reprocessReceipt(id: string): Promise<ReceiptReview>;
 }

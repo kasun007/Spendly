@@ -51,6 +51,7 @@ const income = empty ? [] : seed.income;
 const budgets = seed.budgets;
 const vendors: Vendor[] = [...VENDORS];
 let receipts: ReceiptReview[] = empty ? [] : buildReceipts(now);
+const decided = new Map<string, ReceiptReview>();
 let nextNumber = 1001 + seed.expenses.length;
 
 const defaultSettings: AppSettings = { theme: "system", currency: "LKR", userName: "Kasun", vatRateBp: null };
@@ -117,7 +118,9 @@ function receiptToExpense(id: string, data: ReceiptApproval, status: Expense["st
     needsReview: status === "draft",
   };
   expenses = [...expenses, expense];
-  receipts = relayout(receipts.filter((r) => r.id !== id));
+  const r = receipts.find((x) => x.id === id);
+  if (r) decided.set(id, r);
+  receipts = relayout(receipts.filter((x) => x.id !== id));
   return expense;
 }
 
@@ -325,7 +328,19 @@ export const mockApi: Api = {
     return delay(receiptToExpense(id, data, "draft"));
   },
 
+  async undoReceiptDecision(receiptId, expenseId) {
+    expenses = expenses.filter((e) => e.id !== expenseId);
+    const r = decided.get(receiptId);
+    if (r) {
+      decided.delete(receiptId);
+      receipts = relayout([...receipts, r].sort((a, b) => a.id.localeCompare(b.id)));
+    }
+    return delay(undefined);
+  },
+
   async rejectReceipt(id) {
+    const r = receipts.find((x) => x.id === id);
+    if (r) decided.set(id, r);
     receipts = relayout(receipts.filter((r) => r.id !== id));
     return delay(undefined);
   },

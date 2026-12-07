@@ -105,3 +105,17 @@ export function changePct(current: Minor, previous: Minor): number | null {
   if (previous === 0) return null;
   return ((current - previous) / Math.abs(previous)) * 100;
 }
+
+/** Parse a quantity with up to 3 decimals into thousandths: "22.5" → 22500. */
+export function parseQty(input: string): number | null {
+  const m = /^(\d+)(?:\.(\d{0,3}))?$/.exec(input.trim().replace(/,/g, ""));
+  if (!m) return null;
+  return Number.parseInt(m[1], 10) * 1000 + Number.parseInt((m[2] ?? "").padEnd(3, "0") || "0", 10);
+}
+
+/** 22500 → "22.5", 4000 → "4" */
+export function formatQty(milli: number): string {
+  const whole = Math.floor(milli / 1000);
+  const frac = milli % 1000;
+  return frac ? `${whole}.${frac.toString().padStart(3, "0").replace(/0+$/, "")}` : String(whole);
+}

@@ -4,6 +4,7 @@ import { AppShell } from "@/components/app-shell/app-shell";
 import { DashboardPage } from "@/features/dashboard/dashboard-page";
 import { ExpensesPage } from "@/features/expenses/expenses-page";
 import { PlaceholderPage } from "@/features/placeholder/placeholder-page";
+import { ReviewPage } from "@/features/scanner/review-page";
 import { ScannerPage } from "@/features/scanner/scanner-page";
 import { SettingsPage } from "@/features/settings/settings-page";
 
@@ -30,7 +31,7 @@ export const router = createHashRouter([
       { path: "scanner", element: <ScannerPage /> },
       {
         path: "scanner/review/:receiptId",
-        element: <PlaceholderPage title="Receipt review" icon={ScanText} milestone="the next commit" body="Side-by-side review." />,
+        element: <ReviewPage />,
       },
       {
         path: "budgets",

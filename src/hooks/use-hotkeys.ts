@@ -76,8 +76,22 @@ function matches(c: Combo, e: KeyboardEvent): boolean {
   return true;
 }
 
+/**
+ * Modifier shortcuts (mod+…) run in the capture phase so focused widgets such as
+ * select triggers can't swallow them; plain keys run in the bubble phase so
+ * dialogs and inputs handle their own keys first.
+ */
+function onKeyDownCapture(e: KeyboardEvent) {
+  if (e.isComposing) return;
+  dispatch(e, true);
+}
+
 function onKeyDown(e: KeyboardEvent) {
   if (e.defaultPrevented || e.isComposing) return;
+  dispatch(e, false);
+}
+
+function dispatch(e: KeyboardEvent, capture: boolean) {
   const typing = isTypingTarget(e.target);
   const now = Date.now();
   const prefix = pendingPrefix && now - pendingPrefix.at < 1000 ? pendingPrefix : null;
@@ -88,6 +102,7 @@ function onKeyDown(e: KeyboardEvent) {
     if (b.opts.enabled === false) continue;
     const last = b.combo[b.combo.length - 1];
     const usesMod = b.combo.some((c) => c.mod);
+    if (usesMod !== capture) continue;
     if (typing && !usesMod && !b.opts.allowInInputs) continue;
 
     if (b.combo.length === 2) {
@@ -95,13 +110,16 @@ function onKeyDown(e: KeyboardEvent) {
     } else if (!matches(last, e)) {
       continue;
     }
-    if (b.opts.preventDefault !== false) e.preventDefault();
+    if (b.opts.preventDefault !== false) {
+      e.preventDefault();
+      if (capture) e.stopPropagation();
+    }
     b.handler(e);
     return;
   }
 
   // Remember a possible sequence prefix (e.g. "g").
-  if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+  if (!capture && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
     const key = e.key.toLowerCase();
     if (bindings.some((b) => b.combo.length === 2 && b.combo[0].key === key && b.opts.enabled !== false)) {
       pendingPrefix = { key, at: now };
@@ -111,6 +129,7 @@ function onKeyDown(e: KeyboardEvent) {
 
 function ensureListener() {
   if (listening || typeof window === "undefined") return;
+  window.addEventListener("keydown", onKeyDownCapture, true);
   window.addEventListener("keydown", onKeyDown);
   listening = true;
 }

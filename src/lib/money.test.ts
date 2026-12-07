@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { changePct, formatAmount, formatCompact, formatMoney, lineTotal, parseMoney, sumMinor, toInputString } from "./money";
+import {
+  changePct,
+  formatAmount,
+  formatCompact,
+  formatMoney,
+  formatQty,
+  lineTotal,
+  parseMoney,
+  parseQty,
+  sumMinor,
+  toInputString,
+} from "./money";
 
 describe("money", () => {
   it("formats minor units with grouping and two decimals", () => {
@@ -48,5 +59,17 @@ describe("money", () => {
     expect(sumMinor([10, 20, 30])).toBe(60);
     expect(changePct(110, 100)).toBeCloseTo(10);
     expect(changePct(10, 0)).toBeNull();
+  });
+});
+
+describe("quantities", () => {
+  it("parses and formats thousandths", () => {
+    expect(parseQty("22.5")).toBe(22500);
+    expect(parseQty("4")).toBe(4000);
+    expect(parseQty("0.125")).toBe(125);
+    expect(parseQty("1.2345")).toBeNull();
+    expect(formatQty(22500)).toBe("22.5");
+    expect(formatQty(4000)).toBe("4");
+    expect(formatQty(125)).toBe("0.125");
   });
 });

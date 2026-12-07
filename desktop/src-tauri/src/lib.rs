@@ -76,6 +76,11 @@ fn mobile_resolve_receipt(c: Ctl<'_>, id: String, approved: bool, expense_number
 }
 
 #[tauri::command]
+fn mobile_reopen_receipt(c: Ctl<'_>, id: String) -> Result<(), String> {
+    c.reopen_receipt(&id)
+}
+
+#[tauri::command]
 fn mobile_resolve_quick(c: Ctl<'_>, id: String, accepted: bool, expense_number: Option<String>) -> Result<(), String> {
     c.resolve_quick(&id, accepted, expense_number.as_deref())
 }
@@ -120,6 +125,7 @@ pub fn run() {
             mobile_inbox,
             mobile_receipt_images,
             mobile_resolve_receipt,
+            mobile_reopen_receipt,
             mobile_resolve_quick,
         ])
         .run(tauri::generate_context!())

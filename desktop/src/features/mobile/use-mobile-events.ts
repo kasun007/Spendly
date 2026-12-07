@@ -1,0 +1,55 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { toast } from "sonner";
+import { isTauri, type MobileEvent } from "@/lib/mobile";
+import { formatMoney } from "@/lib/money";
+
+/**
+ * Listen for events from the Rust mobile server and refresh whatever they affect:
+ * the Mobile Devices page, the receipt review queue, Expenses › Drafts and the dashboard.
+ */
+export function useMobileEvents() {
+  const qc = useQueryClient();
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+
+    void import("@tauri-apps/api/event").then(({ listen }) =>
+      listen<MobileEvent>("mobile://event", ({ payload }) => {
+        void qc.invalidateQueries({ queryKey: ["mobile"] });
+        switch (payload.kind) {
+          case "receipt": {
+            void qc.invalidateQueries({ queryKey: ["receipts"] });
+            void qc.invalidateQueries({ queryKey: ["dashboard"] });
+            const r = payload.receipt;
+            if (r.stage === "ready_for_review") {
+              toast(`New receipt from your phone`, {
+                description: `${r.fileName}${r.extracted?.totalMinor != null ? ` · ${formatMoney(r.extracted.totalMinor, "LKR")}` : ""}. It's in the Receipt Scanner queue.`,
+              });
+            }
+            break;
+          }
+          case "quick":
+            void qc.invalidateQueries({ queryKey: ["expenses"] });
+            if (payload.expense.status === "draft") {
+              toast("Quick expense from your phone", {
+                description: `${payload.expense.vendor} · ${formatMoney(payload.expense.amountMinor, "LKR")}. Review it in Expenses › Drafts.`,
+              });
+            }
+            break;
+          default:
+            break;
+        }
+      }).then((u) => {
+        if (cancelled) u();
+        else unlisten = u;
+      }),
+    );
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [qc]);
+}

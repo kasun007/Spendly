@@ -3,6 +3,7 @@ import { createHashRouter } from "react-router";
 import { AppShell } from "@/components/app-shell/app-shell";
 import { DashboardPage } from "@/features/dashboard/dashboard-page";
 import { ExpensesPage } from "@/features/expenses/expenses-page";
+import { MobilePage } from "@/features/mobile/mobile-page";
 import { PlaceholderPage } from "@/features/placeholder/placeholder-page";
 import { ReviewPage } from "@/features/scanner/review-page";
 import { ScannerPage } from "@/features/scanner/scanner-page";
@@ -49,6 +50,7 @@ export const router = createHashRouter([
         path: "reports",
         element: <PlaceholderPage title="Reports" icon={ChartColumn} milestone="M4" body="Trends by month, category and vendor, with CSV and PDF export." />,
       },
+      { path: "mobile", element: <MobilePage /> },
       { path: "settings", element: <SettingsPage /> },
       {
         path: "*",

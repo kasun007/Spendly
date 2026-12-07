@@ -397,6 +397,12 @@ impl MobileController {
         Ok(())
     }
 
+    pub fn reopen_receipt(&self, id: &str) -> Result<(), String> {
+        self.state.store.reopen_receipt(id).map_err(|e| e.to_string())?;
+        self.state.broadcast_receipt(id);
+        Ok(())
+    }
+
     pub fn resolve_quick(&self, id: &str, accepted: bool, expense_number: Option<&str>) -> Result<(), String> {
         self.state.store.resolve_quick(id, accepted, expense_number).map_err(|e| e.to_string())?;
         if let Ok(Some(q)) = self.state.store.get_quick(id) {

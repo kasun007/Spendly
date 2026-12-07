@@ -10,8 +10,10 @@ import { ShortcutsDialog } from "./shortcuts-dialog";
 import { Sidebar } from "./sidebar";
 import { ExpenseSheet } from "@/features/expenses/expense-sheet";
 import { GlobalDropzone } from "@/features/scanner/global-dropzone";
+import { useMobileEvents } from "@/features/mobile/use-mobile-events";
 
 export function AppShell() {
+  useMobileEvents();
   return (
     <div className="flex h-screen overflow-hidden">
       <Sidebar />

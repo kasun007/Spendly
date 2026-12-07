@@ -353,6 +353,16 @@ impl Store {
         Ok(n > 0)
     }
 
+    /// Undo a desktop decision: put the receipt back in the review queue.
+    pub fn reopen_receipt(&self, id: &str) -> rusqlite::Result<bool> {
+        let n = self.db().execute(
+            "UPDATE receipts SET stage = 'ready_for_review', expense_number = NULL, updated_at = ?2
+             WHERE id = ?1 AND stage IN ('approved', 'rejected')",
+            params![id, now_iso()],
+        )?;
+        Ok(n > 0)
+    }
+
     /* ---------- quick expenses ---------- */
 
     pub fn find_quick(&self, device_id: &str, client_id: &str) -> rusqlite::Result<Option<QuickExpense>> {

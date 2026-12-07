@@ -2,6 +2,8 @@ import { format, startOfMonth, subMonths } from "date-fns";
 import type { Api } from "./api";
 import { fromISO, inRange, previousRange, toISO } from "./dates";
 import { sumMinor } from "./money";
+import { inboxOrEmpty, mobile } from "./mobile";
+import { isMobileQuickId, isMobileReceiptId, mobileQuickKey, mobileReceiptKey, quickToExpense, reviewFromInbox } from "./mobile-inbox";
 import { buildReceipts } from "./mock/receipts";
 import { buildSeed, CATEGORIES, VENDORS } from "./mock/seed";
 import type {
@@ -98,6 +100,14 @@ function relayout(list: ReceiptReview[]): ReceiptReview[] {
 receipts = relayout(receipts);
 
 function receiptToExpense(id: string, data: ReceiptApproval, status: Expense["status"]): Expense {
+  const expense = expenseFromReceipt(id, data, status);
+  const r = receipts.find((x) => x.id === id);
+  if (r) decided.set(id, r);
+  receipts = relayout(receipts.filter((x) => x.id !== id));
+  return expense;
+}
+
+function expenseFromReceipt(id: string, data: ReceiptApproval, status: Expense["status"]): Expense {
   const vendor = vendorFor(data.vendor);
   const expense: Expense = {
     id: `exp-${nextNumber}`,
@@ -118,10 +128,37 @@ function receiptToExpense(id: string, data: ReceiptApproval, status: Expense["st
     needsReview: status === "draft",
   };
   expenses = [...expenses, expense];
-  const r = receipts.find((x) => x.id === id);
-  if (r) decided.set(id, r);
-  receipts = relayout(receipts.filter((x) => x.id !== id));
   return expense;
+}
+
+/** Local sample receipts followed by receipts uploaded from paired phones (desktop app only). */
+async function combinedQueue(): Promise<{ id: string; fileName: string }[]> {
+  const inbox = await inboxOrEmpty();
+  return [
+    ...receipts.map((r) => ({ id: r.id, fileName: r.fileName })),
+    ...inbox.receipts.map((r) => ({ id: `mobile:${r.id}`, fileName: `${r.fileName} · from ${r.deviceName}` })),
+  ];
+}
+
+function queueInfo(list: { id: string }[], id: string): ReceiptReview["queue"] {
+  const i = list.findIndex((x) => x.id === id);
+  return { index: i + 1, total: list.length, prevId: list[i - 1]?.id, nextId: list[i + 1]?.id };
+}
+
+async function phoneDrafts(): Promise<Expense[]> {
+  const inbox = await inboxOrEmpty();
+  return inbox.quickExpenses.map((q) => quickToExpense(q, vendorFor(q.vendor).id));
+}
+
+function withMatches(r: ReceiptReview): ReceiptReview {
+  const vendor = vendors.find((v) => v.name.toLowerCase() === (r.fields.vendor.value ?? "").toLowerCase());
+  const vendorMatch = vendor
+    ? { vendorId: vendor.id, receiptCount: expenses.filter((e) => e.vendorId === vendor.id && e.receiptId).length }
+    : undefined;
+  const dup = expenses.find(
+    (e) => e.vendorId === vendor?.id && e.date === r.fields.date.value && e.amountMinor === r.total.value && e.status !== "draft",
+  );
+  return structuredClone({ ...r, vendorMatch, duplicateOf: dup ? { expenseNumber: dup.number, expenseId: dup.id } : undefined });
 }
 
 export const mockApi: Api = {
@@ -205,7 +242,7 @@ export const mockApi: Api = {
         budgets: budgetRows,
         topCategories,
         recent,
-        receiptsWaiting: receipts.length,
+        receiptsWaiting: (await combinedQueue()).length,
       },
       0,
     );
@@ -216,7 +253,8 @@ export const mockApi: Api = {
     fail("expenses");
     const f = query.filters;
     const q = f.search?.trim().toLowerCase();
-    const base = expenses.filter((e) => {
+    const all = [...expenses, ...(await phoneDrafts())];
+    const base = all.filter((e) => {
       if (!inRange(e.date, f.from, f.to)) return false;
       if (f.categoryIds?.length && !f.categoryIds.includes(e.categoryId)) return false;
       if (f.paymentMethods?.length && !f.paymentMethods.includes(e.paymentMethod)) return false;
@@ -263,6 +301,26 @@ export const mockApi: Api = {
   },
 
   async updateExpense(id, patch) {
+    if (isMobileQuickId(id)) {
+      // Accepting a phone draft creates the desktop record, then tells the phone its number.
+      const draft = (await phoneDrafts()).find((e) => e.id === id);
+      if (!draft) throw { code: "NOT_FOUND", message: "This phone draft was already handled." } satisfies ApiError;
+      const merged = { ...draft, ...patch };
+      const created = await mockApi.createExpense({
+        date: merged.date,
+        vendorId: "",
+        vendorName: merged.vendorName,
+        description: merged.description,
+        categoryId: merged.categoryId,
+        paymentMethod: merged.paymentMethod,
+        status: merged.status === "draft" ? "paid" : merged.status,
+        amountMinor: merged.amountMinor,
+        currency: merged.currency,
+        note: merged.note,
+      });
+      await mobile.resolveQuick(mobileQuickKey(id), true, created.number);
+      return created;
+    }
     const idx = expenses.findIndex((e) => e.id === id);
     if (idx < 0) throw { code: "NOT_FOUND", message: "That expense no longer exists." } satisfies ApiError;
     const vendor = patch.vendorName ? vendorFor(patch.vendorName) : undefined;
@@ -283,10 +341,13 @@ export const mockApi: Api = {
 
   async deleteExpenses(ids) {
     const set = new Set(ids);
+    const phone = (await phoneDrafts()).filter((e) => set.has(e.id));
+    await Promise.all(phone.map((e) => mobile.resolveQuick(mobileQuickKey(e.id), false)));
     const removed = expenses.filter((e) => set.has(e.id));
     removed.forEach((e) => deleted.set(e.id, e));
     expenses = expenses.filter((e) => !set.has(e.id));
-    return delay(removed);
+    // Discarded phone drafts can't be restored by Undo; the phone shows them as discarded.
+    return delay([...removed, ...phone]);
   },
 
   async restoreExpenses(ids) {
@@ -297,39 +358,50 @@ export const mockApi: Api = {
   },
 
   async receiptQueue() {
-    return delay(receipts.map((r) => ({ id: r.id, fileName: r.fileName })), 60);
+    return delay(await combinedQueue(), 60);
   },
 
   async getReceiptReview(id) {
     await delay(null, 420);
     fail("receipt");
-    const r = receipts.find((x) => x.id === id);
-    if (!r) throw { code: "NOT_FOUND", message: "This receipt is no longer in the review queue.", hint: "It may have been approved or rejected already." } satisfies ApiError;
+    const queue = await combinedQueue();
+    if (isMobileReceiptId(id)) {
+      const inbox = await inboxOrEmpty();
+      const item = inbox.receipts.find((x) => x.id === mobileReceiptKey(id));
+      if (!item) throw { code: "NOT_FOUND", message: "This receipt is no longer in the review queue.", hint: "It may have been approved or rejected already." } satisfies ApiError;
+      const review = await reviewFromInbox(item, queueInfo(queue, id));
+      return withMatches(review);
+    }
+    const local = receipts.find((x) => x.id === id);
+    if (!local) throw { code: "NOT_FOUND", message: "This receipt is no longer in the review queue.", hint: "It may have been approved or rejected already." } satisfies ApiError;
 
-    const vendor = vendors.find((v) => v.name.toLowerCase() === (r.fields.vendor.value ?? "").toLowerCase());
-    const vendorMatch = vendor
-      ? { vendorId: vendor.id, receiptCount: expenses.filter((e) => e.vendorId === vendor.id && e.receiptId).length }
-      : undefined;
-    const dup = expenses.find(
-      (e) =>
-        e.vendorId === vendor?.id &&
-        e.date === r.fields.date.value &&
-        e.amountMinor === r.total.value &&
-        e.status !== "draft",
-    );
-    return delay({ ...r, vendorMatch, duplicateOf: dup ? { expenseNumber: dup.number, expenseId: dup.id } : undefined }, 0);
+    return withMatches({ ...local, queue: queueInfo(queue, id) });
   },
 
   async approveReceipt(id, data) {
+    if (isMobileReceiptId(id)) {
+      const expense = expenseFromReceipt(id, data, "paid");
+      await mobile.resolveReceipt(mobileReceiptKey(id), true, expense.number);
+      return delay(expense, 0);
+    }
     return delay(receiptToExpense(id, data, "paid"));
   },
 
   async saveReceiptDraft(id, data) {
+    if (isMobileReceiptId(id)) {
+      const expense = expenseFromReceipt(id, data, "draft");
+      await mobile.resolveReceipt(mobileReceiptKey(id), true, expense.number);
+      return delay(expense, 0);
+    }
     return delay(receiptToExpense(id, data, "draft"));
   },
 
   async undoReceiptDecision(receiptId, expenseId) {
     expenses = expenses.filter((e) => e.id !== expenseId);
+    if (isMobileReceiptId(receiptId)) {
+      await mobile.reopenReceipt(mobileReceiptKey(receiptId));
+      return delay(undefined, 0);
+    }
     const r = decided.get(receiptId);
     if (r) {
       decided.delete(receiptId);
@@ -339,6 +411,10 @@ export const mockApi: Api = {
   },
 
   async rejectReceipt(id) {
+    if (isMobileReceiptId(id)) {
+      await mobile.resolveReceipt(mobileReceiptKey(id), false);
+      return delay(undefined, 0);
+    }
     const r = receipts.find((x) => x.id === id);
     if (r) decided.set(id, r);
     receipts = relayout(receipts.filter((r) => r.id !== id));
@@ -346,6 +422,7 @@ export const mockApi: Api = {
   },
 
   async reprocessReceipt(id) {
+    if (isMobileReceiptId(id)) return mockApi.getReceiptReview(id);
     const r = receipts.find((x) => x.id === id);
     if (!r) throw { code: "NOT_FOUND", message: "Receipt not found." } satisfies ApiError;
     return delay(r, 1200);

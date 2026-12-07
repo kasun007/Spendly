@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { ChartColumn, HandCoins, LayoutDashboard, PiggyBank, Receipt, ScanLine, Settings, Store, Tags } from "lucide-react";
+import { ChartColumn, HandCoins, LayoutDashboard, PiggyBank, Receipt, ScanLine, Settings, Smartphone, Store, Tags } from "lucide-react";
 
 export interface NavItem {
   to: string;
@@ -18,6 +18,7 @@ export const NAV: NavItem[] = [
   { to: "/vendors", label: "Vendors", icon: Store, keys: "g v" },
   { to: "/categories", label: "Categories", icon: Tags, keys: "g c" },
   { to: "/reports", label: "Reports", icon: ChartColumn, keys: "g p" },
+  { to: "/mobile", label: "Mobile Devices", icon: Smartphone, keys: "g m" },
   { to: "/settings", label: "Settings", icon: Settings, keys: "mod+," },
 ];
 

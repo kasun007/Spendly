@@ -32,7 +32,7 @@ Small business owners, freelancers and households in Sri Lanka collect paper rec
 - Cloud sync, multi-device use, or user accounts
 - Bank or card feed integrations
 - Multi-user or shared ledgers
-- Mobile apps
+- A standalone mobile app. The mobile **companion** only captures and sends data to the desktop; see FR-70+.
 - Payroll, invoicing, or full double-entry accounting
 
 ---
@@ -60,6 +60,7 @@ Small business owners, freelancers and households in Sri Lanka collect paper rec
 | 7 | Categories | Expense/income categories with colours |
 | 8 | Reports | Trends, category and vendor breakdowns, CSV/PDF export |
 | 9 | Settings | Currency, theme, OCR languages, AI assist, VAT rate, backup |
+| 10 | Mobile Devices | Pair the mobile companion over Wi-Fi, manage devices, see uploads ([design](./mobile-companion.md)) |
 
 ---
 
@@ -116,6 +117,18 @@ Priority uses MoSCoW: **M**ust / **S**hould / **C**ould.
 | FR-63 | Settings: default currency (LKR), VAT rate, OCR languages, AI assist on/off and API key, data folder location. | M |
 | FR-64 | Back up and restore the database to or from a file. | S |
 
+### 4.6 Mobile companion ([design](./mobile-companion.md))
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-70 | The desktop runs an authenticated local HTTP + WebSocket server that is off by default and only listens on private LAN interfaces. | M |
+| FR-71 | Pair a phone by scanning a QR code with a single-use pairing code valid for 5 minutes. Each device gets a revocable token. | M |
+| FR-72 | The phone captures a receipt (camera or library), crops and rotates it, adds a note, and uploads it with progress shown. | M |
+| FR-73 | The desktop acknowledges the upload, processes it (enhance, OCR when available, extract) and pushes stage updates to the phone. | M |
+| FR-74 | Uploads go into a persistent offline queue with idempotent retries. A local file is deleted only after the desktop acknowledges it. | M |
+| FR-75 | Quick expenses from the phone become desktop drafts. The phone never creates final records. | M |
+| FR-76 | A Mobile Devices page shows server status, LAN address, pairing QR code, devices, last sync, upload history and revoke. | M |
+| FR-77 | The desktop advertises itself over mDNS as `_spendly._tcp`. | S |
+
 ---
 
 ## 5. Non-Functional Requirements
@@ -154,6 +167,7 @@ Priority uses MoSCoW: **M**ust / **S**hould / **C**ould.
 | **M2: Local data** | SQLite schema and migrations, Tauri commands, expenses/income/categories/vendors CRUD backed by real data |
 | **M3: Scanner** | Import, enhancement, Tesseract OCR, rules-based extraction, review → approve flow |
 | **M4: Budgets & reports** | Budgets, reports, CSV/PDF export, backup and restore |
+| **M4.5: Mobile companion** | Desktop LAN server, pairing, receipt upload pipeline, Expo app with offline queue |
 | **M5: AI & polish** | Optional AI assist, duplicate detection, recurring expenses, installers and auto-update |
 
 ---

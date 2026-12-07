@@ -1,0 +1,182 @@
+/* Spendly theme: Tailwind CSS v4 + shadcn/ui.
+   Drop into src/styles/globals.css (or src/index.css) and import it once from main.tsx. */
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --radius: 0.625rem;                 /* 10px; cards use radius-xl = 14px */
+
+  /* surfaces */
+  --background: #ffffff;              /* main content */
+  --foreground: #17171b;
+  --card: #ffffff;
+  --card-foreground: #17171b;
+  --popover: #ffffff;
+  --popover-foreground: #17171b;
+  --muted: #f2f2f4;                   /* segmented controls, table header, skeleton */
+  --muted-foreground: #5e5e68;        /* 6.3:1 on white */
+  --border: #e6e6e9;
+  --input: #e6e6e9;
+  --ring: #3a5ccc;
+
+  /* primary = near-black buttons (New expense, Add expense) */
+  --primary: #17171b;
+  --primary-foreground: #ffffff;
+  /* secondary = outlined/neutral buttons */
+  --secondary: #f2f2f4;
+  --secondary-foreground: #17171b;
+  /* accent = hover and selected rows (shadcn uses accent for hover) */
+  --accent: #edf1fd;
+  --accent-foreground: #17171b;
+  --destructive: #b4232c;
+  --destructive-foreground: #ffffff;
+
+  /* Spendly extras */
+  --brand: #3a5ccc;                   /* the one accent: links, focus, chart highlight, Approve */
+  --brand-foreground: #ffffff;
+  --brand-soft: #edf1fd;              /* selected row, active filter chip, palette selection */
+  --warning: #a1520a;                 /* attention only: unpaid, low confidence, near budget */
+  --warning-soft: #fdf3e7;
+  --success: #1d7344;                 /* income, passed checks */
+
+  /* charts: one hue; the current period uses chart-1, history uses chart-2 */
+  --chart-1: #3a5ccc;
+  --chart-2: #e6e6e9;
+  --chart-3: #8fa3e6;
+  --chart-4: #5e5e68;
+  --chart-5: #a1520a;
+
+  /* sidebar */
+  --sidebar: #f7f7f8;
+  --sidebar-foreground: #5e5e68;
+  --sidebar-primary: #17171b;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #ffffff;          /* active item: white pill with 1px border ring */
+  --sidebar-accent-foreground: #17171b;
+  --sidebar-border: #e6e6e9;
+  --sidebar-ring: #3a5ccc;
+}
+
+.dark {
+  --background: #0f0f11;
+  --foreground: #ececef;
+  --card: #17171a;
+  --card-foreground: #ececef;
+  --popover: #17171a;
+  --popover-foreground: #ececef;
+  --muted: #1e1e22;
+  --muted-foreground: #a3a3ad;
+  --border: #27272c;
+  --input: #27272c;
+  --ring: #8aa4ff;
+
+  --primary: #ececef;
+  --primary-foreground: #0f0f11;
+  --secondary: #1e1e22;
+  --secondary-foreground: #ececef;
+  --accent: #1d2338;
+  --accent-foreground: #ececef;
+  --destructive: #ff8a8f;
+  --destructive-foreground: #0f0f11;
+
+  --brand: #8aa4ff;
+  --brand-foreground: #0f0f11;
+  --brand-soft: #1d2338;
+  --warning: #f0a458;
+  --warning-soft: #2a2015;
+  --success: #5bd08f;
+
+  --chart-1: #8aa4ff;
+  --chart-2: #27272c;
+  --chart-3: #4c5f9e;
+  --chart-4: #a3a3ad;
+  --chart-5: #f0a458;
+
+  --sidebar: #141417;
+  --sidebar-foreground: #a3a3ad;
+  --sidebar-primary: #ececef;
+  --sidebar-primary-foreground: #0f0f11;
+  --sidebar-accent: #17171a;
+  --sidebar-accent-foreground: #ececef;
+  --sidebar-border: #27272c;
+  --sidebar-ring: #8aa4ff;
+}
+
+@theme inline {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
+
+  --radius-sm: calc(var(--radius) - 4px);   /* 6px: chips, kbd */
+  --radius-md: calc(var(--radius) - 2px);   /* 8px: buttons, inputs */
+  --radius-lg: var(--radius);               /* 10px: alerts, inner panels */
+  --radius-xl: calc(var(--radius) + 4px);   /* 14px: cards, dialogs, palette */
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-soft: var(--brand-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-success: var(--success);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --animate-shimmer: shimmer 1.4s linear infinite;
+  @keyframes shimmer { to { background-position: -200% 0; } }
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  html { font-size: 16px; }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-size: 13px;                  /* desktop-dense base; see type scale */
+    line-height: 1.45;
+    font-feature-settings: "cv11", "ss01";
+  }
+  /* every money or date cell uses .num (or Tailwind's tabular-nums) */
+  .num { font-variant-numeric: tabular-nums; }
+  ::selection { background: var(--brand-soft); }
+}
+
+@layer components {
+  .skeleton {
+    @apply rounded-md animate-shimmer;
+    background: linear-gradient(90deg, var(--muted), var(--border), var(--muted));
+    background-size: 200% 100%;
+  }
+  .kbd {
+    @apply inline-flex min-w-5 items-center justify-center rounded-sm border border-b-2 px-1.5 text-[11px] text-muted-foreground bg-card;
+  }
+}

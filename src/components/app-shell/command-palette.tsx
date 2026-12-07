@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { HandCoins, Keyboard, Moon, Plus, ScanLine, SlidersHorizontal } from "lucide-react";
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { NAV } from "@/app/nav";
 import { useUi } from "@/app/ui-state";
@@ -15,6 +15,8 @@ import { formatMoney } from "@/lib/money";
 import { useCategories, useExpenses } from "@/lib/queries";
 import { toast } from "sonner";
 
+const FILTER_VALUE = "__palette-filter__";
+
 export function CommandPalette() {
   const { paletteOpen, setPaletteOpen, openNewExpense, setShortcutsOpen } = useUi();
   const { toggle } = useTheme();
@@ -23,6 +25,11 @@ export function CommandPalette() {
   const deferred = useDeferredValue(query);
   const { data: categories = [] } = useCategories();
   const parsed = useMemo(() => parseFilterQuery(deferred, categories), [deferred, categories]);
+  // cmdk won't auto-select a force-mounted item, so select the parsed filter result ourselves.
+  const [selected, setSelected] = useState("");
+  useEffect(() => {
+    if (parsed) setSelected(FILTER_VALUE);
+  }, [parsed]);
 
   const { data: preview } = useQuery({
     queryKey: ["palette-preview", parsed?.filters],
@@ -59,7 +66,7 @@ export function CommandPalette() {
       >
         <DialogTitle className="sr-only">Command palette</DialogTitle>
         <DialogDescription className="sr-only">Search actions, pages and expenses</DialogDescription>
-        <Command loop className="bg-card [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground">
+        <Command loop value={selected} onValueChange={setSelected} className="bg-card [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground">
           <CommandInput
             value={query}
             onValueChange={setQuery}
@@ -76,13 +83,13 @@ export function CommandPalette() {
             </div>
           )}
           <CommandList className="max-h-[380px] p-1.5">
-            <CommandEmpty className="py-8 text-center text-[13px] text-muted-foreground">No matches.</CommandEmpty>
+            {!parsed && <CommandEmpty className="py-8 text-center text-[13px] text-muted-foreground">No matches.</CommandEmpty>}
 
             {parsed && (
-              <CommandGroup heading="Filter">
+              <CommandGroup heading="Filter" forceMount>
                 <CommandItem
                   forceMount
-                  value={`filter ${query}`}
+                  value={FILTER_VALUE}
                   onSelect={() => run(() => navigate(`/expenses?${filtersToSearch("all", parsed.filters)}`))}
                   className="h-9 gap-2.5 text-[13px]"
                 >

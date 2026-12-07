@@ -24,8 +24,18 @@ dist-ssr
 *.sw?
 
 # Tauri
-src-tauri/target
-src-tauri/gen/schemas
+**/src-tauri/target
+**/src-tauri/gen/schemas
 
 # Local screenshots from manual UI checks
 /*.png
+
+# Expo / React Native
+.expo/
+mobile/ios/
+mobile/android/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision

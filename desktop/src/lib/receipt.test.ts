@@ -1,5 +1,7 @@
+import vendorsJson from "@shared/data/vendors.json";
 import { describe, expect, it } from "vitest";
 import { buildReceipts } from "./mock/receipts";
+import { VENDORS } from "./mock/seed";
 import { checkTotals, confidenceOf } from "./receipt";
 
 describe("receipt helpers", () => {
@@ -21,5 +23,12 @@ describe("receipt helpers", () => {
   it("reports the difference when totals don't add up", () => {
     const items = [{ id: "a", name: "A", qtyMilli: 1000, unitMinor: 100000, totalMinor: 100000 }];
     expect(checkTotals(items, 100000, 0, 0, 105000)).toMatchObject({ totalMatches: false, totalDiff: -5000 });
+  });
+});
+
+
+describe("shared seed data", () => {
+  it("desktop sample vendors match shared/data/vendors.json", () => {
+    expect(VENDORS.map((v) => v.id).sort()).toEqual(vendorsJson.map((v) => v.id).sort());
   });
 });

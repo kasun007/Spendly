@@ -1,5 +1,7 @@
 import { addDays, endOfMonth, format, getDaysInMonth, startOfMonth, subMonths } from "date-fns";
 import { toISO } from "../dates";
+import categoriesJson from "@shared/data/categories.json";
+import vendorsJson from "@shared/data/vendors.json";
 import type { Budget, Category, Expense, Income, PaymentMethod, Vendor } from "../types";
 
 /** Deterministic PRNG so sample data is stable between reloads. */
@@ -14,19 +16,7 @@ function mulberry32(seed: number) {
   };
 }
 
-export const CATEGORIES: Category[] = [
-  { id: "cat-food", name: "Food", color: "#C2410C", kind: "expense" },
-  { id: "cat-fuel", name: "Fuel", color: "#2563EB", kind: "expense" },
-  { id: "cat-utilities", name: "Utilities", color: "#7C3AED", kind: "expense" },
-  { id: "cat-transport", name: "Transportation", color: "#0E7490", kind: "expense" },
-  { id: "cat-office", name: "Office Supplies", color: "#4D7C0F", kind: "expense" },
-  { id: "cat-rent", name: "Rent", color: "#9D174D", kind: "expense" },
-  { id: "cat-health", name: "Healthcare", color: "#BE123C", kind: "expense" },
-  { id: "cat-fun", name: "Entertainment", color: "#A16207", kind: "expense" },
-  { id: "cat-other", name: "Other", color: "#71717A", kind: "expense" },
-  { id: "cat-client", name: "Client payments", color: "#71717A", kind: "income" },
-  { id: "cat-freelance", name: "Freelance", color: "#71717A", kind: "income" },
-];
+export const CATEGORIES: Category[] = categoriesJson as Category[];
 
 interface VendorProfile {
   vendor: Vendor;
@@ -38,7 +28,12 @@ interface VendorProfile {
   descriptions: string[];
 }
 
-const v = (id: string, name: string, cat: string): Vendor => ({ id, name, defaultCategoryId: cat });
+const SHARED_VENDORS = vendorsJson as Vendor[];
+/** Vendor identity comes from shared/data/vendors.json; the name argument documents intent and is checked in tests. */
+const v = (id: string, name: string, cat: string): Vendor => {
+  const shared = SHARED_VENDORS.find((x) => x.id === id);
+  return shared ?? { id, name, defaultCategoryId: cat };
+};
 
 const PROFILES: VendorProfile[] = [
   { vendor: v("ven-grocers", "Colombo Fresh Grocers", "cat-food"), min: 1500, max: 9500, perMonth: 6, method: ["Card", "Cash"], descriptions: ["Weekly groceries", "Vegetables and rice", "Groceries", "Household groceries"] },

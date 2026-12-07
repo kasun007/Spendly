@@ -1,0 +1,207 @@
+/**
+ * Spendly mobile ↔ desktop API contract (v1). See docs/mobile-companion.md.
+ *
+ * Shared by the desktop UI (for its Mobile Devices page) and the Expo app.
+ * The Rust server in desktop/src-tauri/src/mobile/ serialises the same shapes
+ * (serde `rename_all = "camelCase"`); keep both sides in sync.
+ *
+ * Money is always integer minor units. Dates are ISO `YYYY-MM-DD`; timestamps are ISO-8601 UTC.
+ */
+
+export const API_PREFIX = "/api/v1";
+export const DEFAULT_PORT = 47821;
+export const UPLOAD_MAX_BYTES = 15 * 1024 * 1024;
+export const PAIRING_TTL_SECONDS = 300;
+export const ACCEPTED_UPLOAD_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"] as const;
+export type UploadMime = (typeof ACCEPTED_UPLOAD_TYPES)[number];
+
+/* ---------- Pairing ---------- */
+
+/** JSON encoded in the desktop's pairing QR code. */
+export interface PairingPayload {
+  v: 1;
+  app: "spendly";
+  desktopId: string;
+  name: string;
+  hosts: string[];
+  port: number;
+  code: string;
+  expiresAt: string;
+}
+
+export type DevicePlatform = "ios" | "android" | "web" | "other";
+
+export interface PairRequest {
+  code: string;
+  deviceId: string;
+  deviceName: string;
+  platform: DevicePlatform;
+}
+
+export interface PairResponse {
+  token: string;
+  deviceId: string;
+  desktopId: string;
+  desktopName: string;
+}
+
+/* ---------- Status ---------- */
+
+export interface StatusResponse {
+  desktopId: string;
+  desktopName: string;
+  appVersion: string;
+  serverTime: string;
+  ocrAvailable: boolean;
+  device: { id: string; name: string };
+  pendingReview: number;
+}
+
+/* ---------- Receipts ---------- */
+
+export type ReceiptStage =
+  | "received"
+  | "enhancing"
+  | "ocr"
+  | "extracting"
+  | "ready_for_review"
+  | "approved"
+  | "rejected"
+  | "failed";
+
+export const STAGE_ORDER: ReceiptStage[] = ["received", "enhancing", "ocr", "extracting", "ready_for_review"];
+
+export interface ExtractedSummary {
+  vendor: string | null;
+  date: string | null;
+  totalMinor: number | null;
+  currency: string;
+  confidence: number; // 0..1
+}
+
+export interface ReceiptSummary {
+  id: string;
+  uploadId: string;
+  deviceId: string;
+  fileName: string;
+  mime: UploadMime;
+  sizeBytes: number;
+  note: string | null;
+  capturedAt: string | null;
+  receivedAt: string;
+  updatedAt: string;
+  stage: ReceiptStage;
+  stageDetail: string | null;
+  ocrAvailable: boolean;
+  extracted: ExtractedSummary | null;
+  expenseNumber: string | null;
+}
+
+export interface UploadResponse {
+  receipt: ReceiptSummary;
+  /** True when this uploadId (or identical file) was already received; nothing was re-processed. */
+  duplicate: boolean;
+}
+
+/* ---------- Quick expenses ---------- */
+
+export type PaymentMethod = "Cash" | "Card" | "Bank transfer" | "Cheque";
+export const PAYMENT_METHODS: PaymentMethod[] = ["Cash", "Card", "Bank transfer", "Cheque"];
+
+export interface QuickExpenseRequest {
+  clientId: string; // idempotency key, UUID created on the phone
+  amountMinor: number;
+  currency: string;
+  date: string;
+  vendor: string;
+  categoryId: string;
+  paymentMethod: PaymentMethod;
+  note?: string;
+}
+
+export type QuickExpenseStatus = "draft" | "accepted" | "discarded";
+
+export interface QuickExpense extends QuickExpenseRequest {
+  id: string;
+  deviceId: string;
+  createdAt: string;
+  status: QuickExpenseStatus;
+  expenseNumber: string | null;
+}
+
+export interface QuickExpenseResponse {
+  expense: QuickExpense;
+  duplicate: boolean;
+}
+
+/* ---------- Reference data ---------- */
+
+export interface Category {
+  id: string;
+  name: string;
+  color: string;
+  kind: "expense" | "income";
+}
+
+export interface Vendor {
+  id: string;
+  name: string;
+  defaultCategoryId?: string;
+}
+
+/* ---------- WebSocket ---------- */
+
+export type WsClientMessage = { type: "auth"; token: string } | { type: "ping" };
+
+export type WsServerMessage =
+  | { type: "hello"; desktopName: string; deviceId: string }
+  | { type: "receipt.status"; receipt: ReceiptSummary }
+  | { type: "quick.status"; expense: QuickExpense }
+  | { type: "device.revoked" }
+  | { type: "pong" };
+
+/* ---------- Errors ---------- */
+
+export type ApiErrorCode =
+  | "unauthorized"
+  | "invalid_pairing_code"
+  | "rate_limited"
+  | "bad_request"
+  | "unsupported_media_type"
+  | "payload_too_large"
+  | "not_found"
+  | "conflict"
+  | "internal";
+
+export interface ApiErrorBody {
+  error: { code: ApiErrorCode; message: string };
+}
+
+/* ---------- Desktop-side (Tauri commands for the Mobile Devices page) ---------- */
+
+export interface MobileServerInfo {
+  running: boolean;
+  port: number | null;
+  addresses: string[];
+  mdns: boolean;
+  ocrAvailable: boolean;
+  desktopId: string;
+  desktopName: string;
+  error: string | null;
+}
+
+export interface PairingQr {
+  payload: PairingPayload;
+  svg: string;
+}
+
+export interface PairedDevice {
+  id: string;
+  name: string;
+  platform: DevicePlatform;
+  pairedAt: string;
+  lastSeenAt: string | null;
+  lastSyncAt: string | null;
+  uploadCount: number;
+  connected: boolean;
+}

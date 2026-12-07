@@ -1,0 +1,13 @@
+[
+  { "id": "cat-food", "name": "Food", "color": "#C2410C", "kind": "expense" },
+  { "id": "cat-fuel", "name": "Fuel", "color": "#2563EB", "kind": "expense" },
+  { "id": "cat-utilities", "name": "Utilities", "color": "#7C3AED", "kind": "expense" },
+  { "id": "cat-transport", "name": "Transportation", "color": "#0E7490", "kind": "expense" },
+  { "id": "cat-office", "name": "Office Supplies", "color": "#4D7C0F", "kind": "expense" },
+  { "id": "cat-rent", "name": "Rent", "color": "#9D174D", "kind": "expense" },
+  { "id": "cat-health", "name": "Healthcare", "color": "#BE123C", "kind": "expense" },
+  { "id": "cat-fun", "name": "Entertainment", "color": "#A16207", "kind": "expense" },
+  { "id": "cat-other", "name": "Other", "color": "#71717A", "kind": "expense" },
+  { "id": "cat-client", "name": "Client payments", "color": "#71717A", "kind": "income" },
+  { "id": "cat-freelance", "name": "Freelance", "color": "#71717A", "kind": "income" }
+]

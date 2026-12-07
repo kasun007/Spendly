@@ -1,0 +1,18 @@
+[
+  { "id": "ven-grocers", "name": "Colombo Fresh Grocers", "defaultCategoryId": "cat-food" },
+  { "id": "ven-cafe", "name": "Galle Road Café", "defaultCategoryId": "cat-food" },
+  { "id": "ven-spice", "name": "Spice Garden Restaurant", "defaultCategoryId": "cat-food" },
+  { "id": "ven-fuel", "name": "Lanka Fuel Mart", "defaultCategoryId": "cat-fuel" },
+  { "id": "ven-power", "name": "Ceylon Power Board", "defaultCategoryId": "cat-utilities" },
+  { "id": "ven-water", "name": "Island Water Board", "defaultCategoryId": "cat-utilities" },
+  { "id": "ven-telecom", "name": "Island Telecom", "defaultCategoryId": "cat-utilities" },
+  { "id": "ven-ride", "name": "PickRide Taxis", "defaultCategoryId": "cat-transport" },
+  { "id": "ven-bus", "name": "Metro Bus Card", "defaultCategoryId": "cat-transport" },
+  { "id": "ven-office", "name": "Office Mart Colombo", "defaultCategoryId": "cat-office" },
+  { "id": "ven-rent", "name": "Perera Properties", "defaultCategoryId": "cat-rent" },
+  { "id": "ven-pharmacy", "name": "Kandy Pharmacy", "defaultCategoryId": "cat-health" },
+  { "id": "ven-clinic", "name": "Lakeside Medical Clinic", "defaultCategoryId": "cat-health" },
+  { "id": "ven-cinema", "name": "City Cinema", "defaultCategoryId": "cat-fun" },
+  { "id": "ven-stream", "name": "StreamBox", "defaultCategoryId": "cat-fun" },
+  { "id": "ven-online", "name": "Island Online Store", "defaultCategoryId": "cat-other" }
+]

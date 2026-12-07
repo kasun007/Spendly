@@ -11,7 +11,10 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig(() => ({
   plugins: [react(), tailwindcss()],
   resolve: {
-    alias: { "@": path.resolve(import.meta.dirname, "./src") },
+    alias: {
+      "@": path.resolve(import.meta.dirname, "./src"),
+      "@shared": path.resolve(import.meta.dirname, "../shared"),
+    },
   },
 
   // Tauri: keep Rust errors visible, use a fixed port, ignore src-tauri
@@ -22,6 +25,7 @@ export default defineConfig(() => ({
     host: host || false,
     hmr: host ? { protocol: "ws", host, port: 1421 } : undefined,
     watch: { ignored: ["**/src-tauri/**"] },
+    fs: { allow: [path.resolve(import.meta.dirname, "..")] },
   },
 
   test: {

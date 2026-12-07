@@ -1,14 +1,127 @@
 //! Spendly desktop core.
 //!
-//! M1 ships the UI against a typed mock API in the frontend (`src/lib/api.mock.ts`).
-//! Database, receipt pipeline and the real Tauri commands land in M2/M3
-//! (see docs/design.md §4–§5).
+//! The UI still runs on a typed mock API for expenses (`src/lib/api.mock.ts`); the SQLite
+//! ledger and receipt pipeline land in M2/M3 (docs/design.md §4–§5).
+//! The mobile companion server is real: see `mobile/` and docs/mobile-companion.md.
+
+pub mod mobile;
+
+use std::sync::Arc;
+
+use mobile::{
+    types::{MobileServerInfo, PairedDevice, PairingQr},
+    AppState, Inbox, MobileController, UploadHistoryItem,
+};
+use serde::Serialize;
+use tauri::{Emitter, Manager, State};
+
+type Ctl<'a> = State<'a, Arc<MobileController>>;
+
+#[tauri::command]
+async fn mobile_info(c: Ctl<'_>) -> Result<MobileServerInfo, String> {
+    Ok(c.info().await)
+}
+
+#[tauri::command]
+async fn mobile_enable(c: Ctl<'_>) -> Result<MobileServerInfo, String> {
+    c.start(None, false).await
+}
+
+#[tauri::command]
+async fn mobile_disable(c: Ctl<'_>) -> Result<MobileServerInfo, String> {
+    Ok(c.stop().await)
+}
+
+#[tauri::command]
+async fn mobile_new_pairing(c: Ctl<'_>) -> Result<PairingQr, String> {
+    c.new_pairing().await
+}
+
+#[tauri::command]
+fn mobile_devices(c: Ctl<'_>) -> Result<Vec<PairedDevice>, String> {
+    c.devices()
+}
+
+#[tauri::command]
+fn mobile_revoke(c: Ctl<'_>, device_id: String) -> Result<bool, String> {
+    c.revoke(&device_id)
+}
+
+#[tauri::command]
+fn mobile_uploads(c: Ctl<'_>, limit: Option<u32>) -> Result<Vec<UploadHistoryItem>, String> {
+    c.uploads(limit.unwrap_or(100).min(500))
+}
+
+#[tauri::command]
+fn mobile_inbox(c: Ctl<'_>) -> Result<Inbox, String> {
+    c.inbox()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReceiptImages {
+    original: String,
+    enhanced: Option<String>,
+}
+
+#[tauri::command]
+fn mobile_receipt_images(c: Ctl<'_>, id: String) -> Result<ReceiptImages, String> {
+    let (original, enhanced) = c.receipt_images(&id)?;
+    Ok(ReceiptImages { original, enhanced })
+}
+
+#[tauri::command]
+fn mobile_resolve_receipt(c: Ctl<'_>, id: String, approved: bool, expense_number: Option<String>) -> Result<(), String> {
+    c.resolve_receipt(&id, approved, expense_number.as_deref())
+}
+
+#[tauri::command]
+fn mobile_resolve_quick(c: Ctl<'_>, id: String, accepted: bool, expense_number: Option<String>) -> Result<(), String> {
+    c.resolve_quick(&id, accepted, expense_number.as_deref())
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_os::init())
+        .setup(|app| {
+            let dir = app.path().app_data_dir()?.join("mobile");
+            let state = AppState::open(&dir, env!("CARGO_PKG_VERSION"))?;
+            let controller = Arc::new(MobileController::new(state));
+
+            // Forward server events to the UI so the Mobile Devices page and review queue update live.
+            let mut rx = controller.state.events.subscribe();
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                use tokio::sync::broadcast::error::RecvError;
+                loop {
+                    match rx.recv().await {
+                        Ok(ev) => {
+                            let _ = handle.emit("mobile://event", &ev);
+                        }
+                        Err(RecvError::Lagged(_)) => continue,
+                        Err(RecvError::Closed) => break,
+                    }
+                }
+            });
+
+            app.manage(controller);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            mobile_info,
+            mobile_enable,
+            mobile_disable,
+            mobile_new_pairing,
+            mobile_devices,
+            mobile_revoke,
+            mobile_uploads,
+            mobile_inbox,
+            mobile_receipt_images,
+            mobile_resolve_receipt,
+            mobile_resolve_quick,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Spendly");
 }

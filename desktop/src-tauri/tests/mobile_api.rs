@@ -1,0 +1,306 @@
+//! In-memory tests of the mobile API router (no sockets).
+
+use std::{io::Cursor, time::Duration};
+
+use axum::{
+    body::Body,
+    http::{header, Method, Request, StatusCode},
+    Router,
+};
+use http_body_util::BodyExt;
+use serde_json::{json, Value};
+use spendly_lib::mobile::{api, store::Store, types::ReceiptStage, AppState};
+use tower::ServiceExt;
+
+struct Ctx {
+    app: Router,
+    state: AppState,
+    _dir: tempfile::TempDir,
+}
+
+fn setup() -> Ctx {
+    let dir = tempfile::tempdir().unwrap();
+    let state = AppState::with_store(Store::open_in_memory().unwrap(), dir.path().join("receipts"), "test", None).unwrap();
+    Ctx { app: api::router(state.clone()), state, _dir: dir }
+}
+
+async fn send(app: &Router, req: Request<Body>) -> (StatusCode, Value) {
+    let res = app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (status, body)
+}
+
+fn json_req(method: Method, uri: &str, token: Option<&str>, body: Value) -> Request<Body> {
+    let mut b = Request::builder().method(method).uri(uri).header(header::CONTENT_TYPE, "application/json");
+    if let Some(t) = token {
+        b = b.header(header::AUTHORIZATION, format!("Bearer {t}"));
+    }
+    b.body(Body::from(body.to_string())).unwrap()
+}
+
+fn get(uri: &str, token: Option<&str>) -> Request<Body> {
+    let mut b = Request::builder().uri(uri);
+    if let Some(t) = token {
+        b = b.header(header::AUTHORIZATION, format!("Bearer {t}"));
+    }
+    b.body(Body::empty()).unwrap()
+}
+
+async fn pair(ctx: &Ctx, device_id: &str) -> String {
+    let (code, _) = ctx.state.pairing.lock().unwrap().issue();
+    let (status, body) = send(
+        &ctx.app,
+        json_req(
+            Method::POST,
+            "/api/v1/pair",
+            None,
+            json!({ "code": code, "deviceId": device_id, "deviceName": "Test Phone", "platform": "ios" }),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    body["token"].as_str().unwrap().to_string()
+}
+
+fn png_bytes(seed: u8) -> Vec<u8> {
+    let img = image::RgbImage::from_fn(64, 48, |x, y| image::Rgb([x as u8 ^ seed, y as u8, seed]));
+    let mut out = Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgb8(img).write_to(&mut out, image::ImageFormat::Png).unwrap();
+    out.into_inner()
+}
+
+fn multipart(token: &str, upload_id: &str, file: &[u8], idem: Option<&str>) -> Request<Body> {
+    let boundary = "----spendlytestboundary";
+    let mut body = Vec::new();
+    let mut text = |name: &str, value: &str| {
+        body.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").as_bytes());
+    };
+    text("uploadId", upload_id);
+    text("note", "Lunch with client");
+    text("capturedAt", "2026-12-07T10:00:00Z");
+    body.extend_from_slice(
+        format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"../../etc/IMG 1.png\"\r\nContent-Type: image/png\r\n\r\n")
+            .as_bytes(),
+    );
+    body.extend_from_slice(file);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    let mut b = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/receipts/upload")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header(header::CONTENT_TYPE, format!("multipart/form-data; boundary={boundary}"));
+    if let Some(k) = idem {
+        b = b.header("Idempotency-Key", k);
+    }
+    b.body(Body::from(body)).unwrap()
+}
+
+async fn wait_for_stage(state: &AppState, id: &str, stage: ReceiptStage) {
+    for _ in 0..100 {
+        if state.store.get_receipt(id).unwrap().unwrap().summary.stage == stage {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+    panic!("receipt {id} never reached {stage:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pairing_is_single_use_and_tokens_authenticate() {
+    let ctx = setup();
+    let (code, _) = ctx.state.pairing.lock().unwrap().issue();
+    let req = || json_req(Method::POST, "/api/v1/pair", None, json!({ "code": code, "deviceId": "phone-1", "deviceName": "Pixel", "platform": "android" }));
+
+    let (s1, body) = send(&ctx.app, req()).await;
+    assert_eq!(s1, StatusCode::OK);
+    let token = body["token"].as_str().unwrap();
+    assert_eq!(body["deviceId"], "phone-1");
+
+    let (s2, body2) = send(&ctx.app, req()).await;
+    assert_eq!(s2, StatusCode::UNAUTHORIZED);
+    assert_eq!(body2["error"]["code"], "invalid_pairing_code");
+
+    let (s3, status) = send(&ctx.app, get("/api/v1/status", Some(token))).await;
+    assert_eq!(s3, StatusCode::OK);
+    assert_eq!(status["device"]["name"], "Pixel");
+
+    let (s4, e) = send(&ctx.app, get("/api/v1/status", None)).await;
+    assert_eq!(s4, StatusCode::UNAUTHORIZED);
+    assert_eq!(e["error"]["code"], "unauthorized");
+
+    let (s5, _) = send(&ctx.app, get("/api/v1/status", Some("not-a-real-token"))).await;
+    assert_eq!(s5, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pairing_is_rate_limited() {
+    let ctx = setup();
+    ctx.state.pairing.lock().unwrap().issue();
+    let mut last = StatusCode::OK;
+    for _ in 0..11 {
+        let (s, _) = send(
+            &ctx.app,
+            json_req(Method::POST, "/api/v1/pair", None, json!({ "code": "guess", "deviceId": "x", "deviceName": "x", "platform": "ios" })),
+        )
+        .await;
+        last = s;
+    }
+    assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn upload_is_processed_and_idempotent() {
+    let ctx = setup();
+    let token = pair(&ctx, "phone-1").await;
+    let file = png_bytes(7);
+
+    let (s, body) = send(&ctx.app, multipart(&token, "up-1", &file, Some("up-1"))).await;
+    assert_eq!(s, StatusCode::CREATED, "{body}");
+    assert_eq!(body["duplicate"], false);
+    let id = body["receipt"]["id"].as_str().unwrap().to_string();
+    assert_eq!(body["receipt"]["mime"], "image/png");
+    assert_eq!(body["receipt"]["note"], "Lunch with client");
+    // Client-supplied path components are stripped.
+    assert_eq!(body["receipt"]["fileName"], "IMG 1.png");
+
+    wait_for_stage(&ctx.state, &id, ReceiptStage::ReadyForReview).await;
+    let row = ctx.state.store.get_receipt(&id).unwrap().unwrap();
+    assert!(row.enhanced_path.is_some(), "enhanced image saved");
+    assert!(!row.summary.ocr_available, "no tesseract in tests");
+    assert!(row.stored_path.ends_with(".png") && row.stored_path.contains(&id));
+
+    // Same uploadId → same receipt, not re-processed.
+    let (s2, again) = send(&ctx.app, multipart(&token, "up-1", &file, None)).await;
+    assert_eq!(s2, StatusCode::OK);
+    assert_eq!(again["duplicate"], true);
+    assert_eq!(again["receipt"]["id"], id.as_str());
+
+    // Same bytes under a new uploadId → reported as duplicate.
+    let (s3, dup) = send(&ctx.app, multipart(&token, "up-2", &file, None)).await;
+    assert_eq!(s3, StatusCode::OK);
+    assert_eq!(dup["duplicate"], true);
+
+    let (_, list) = send(&ctx.app, get("/api/v1/receipts", Some(&token))).await;
+    assert_eq!(list.as_array().unwrap().len(), 1);
+
+    let (s4, st) = send(&ctx.app, get(&format!("/api/v1/receipts/{id}/status"), Some(&token))).await;
+    assert_eq!(s4, StatusCode::OK);
+    assert_eq!(st["stage"], "ready_for_review");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn upload_validation() {
+    let ctx = setup();
+    let token = pair(&ctx, "phone-1").await;
+
+    let (s, e) = send(&ctx.app, multipart(&token, "u-html", b"<html><script>alert(1)</script></html>", None)).await;
+    assert_eq!(s, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    assert_eq!(e["error"]["code"], "unsupported_media_type");
+
+    // PNG signature with garbage after it.
+    let mut fake = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    fake.extend_from_slice(&[0u8; 64]);
+    let (s, _) = send(&ctx.app, multipart(&token, "u-corrupt", &fake, None)).await;
+    assert_eq!(s, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+
+    let (s, _) = send(&ctx.app, multipart(&token, "u-1", &png_bytes(1), Some("different"))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    let (s, _) = send(&ctx.app, multipart(&token, "../evil", &png_bytes(2), None)).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    let big = vec![0xFFu8; 16 * 1024 * 1024];
+    let (s, e) = send(&ctx.app, multipart(&token, "u-big", &big, None)).await;
+    assert_eq!(s, StatusCode::PAYLOAD_TOO_LARGE, "{e}");
+
+    // JSON endpoints have a small body limit.
+    let huge = json!({ "code": "x".repeat(70 * 1024), "deviceId": "a", "deviceName": "b", "platform": "ios" });
+    let (s, _) = send(&ctx.app, json_req(Method::POST, "/api/v1/pair", None, huge)).await;
+    assert_eq!(s, StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn receipts_are_scoped_to_their_device() {
+    let ctx = setup();
+    let a = pair(&ctx, "phone-a").await;
+    let b = pair(&ctx, "phone-b").await;
+    let (_, body) = send(&ctx.app, multipart(&a, "u-a", &png_bytes(3), None)).await;
+    let id = body["receipt"]["id"].as_str().unwrap();
+
+    let (s, _) = send(&ctx.app, get(&format!("/api/v1/receipts/{id}/status"), Some(&b))).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    let (_, list) = send(&ctx.app, get("/api/v1/receipts", Some(&b))).await;
+    assert!(list.as_array().unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn quick_expenses_are_drafts_and_idempotent() {
+    let ctx = setup();
+    let token = pair(&ctx, "phone-1").await;
+    let body = json!({
+        "clientId": "q-1", "amountMinor": 125050, "currency": "LKR", "date": "2026-12-07",
+        "vendor": "Galle Road Café", "categoryId": "cat-food", "paymentMethod": "Card", "note": "Team lunch"
+    });
+
+    let (s, r) = send(&ctx.app, json_req(Method::POST, "/api/v1/expenses/quick", Some(&token), body.clone())).await;
+    assert_eq!(s, StatusCode::CREATED, "{r}");
+    assert_eq!(r["expense"]["status"], "draft");
+    assert_eq!(r["expense"]["expenseNumber"], Value::Null);
+
+    let (s, r2) = send(&ctx.app, json_req(Method::POST, "/api/v1/expenses/quick", Some(&token), body.clone())).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(r2["duplicate"], true);
+    assert_eq!(r2["expense"]["id"], r["expense"]["id"]);
+
+    let mut bad = body.clone();
+    bad["clientId"] = json!("q-2");
+    bad["categoryId"] = json!("cat-client"); // income category
+    let (s, _) = send(&ctx.app, json_req(Method::POST, "/api/v1/expenses/quick", Some(&token), bad)).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    let mut neg = body.clone();
+    neg["clientId"] = json!("q-3");
+    neg["amountMinor"] = json!(-5);
+    let (s, _) = send(&ctx.app, json_req(Method::POST, "/api/v1/expenses/quick", Some(&token), neg)).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    let (_, list) = send(&ctx.app, get("/api/v1/expenses/quick", Some(&token))).await;
+    assert_eq!(list.as_array().unwrap().len(), 1);
+
+    // Desktop accepts it → phone sees the expense number.
+    let id = r["expense"]["id"].as_str().unwrap();
+    ctx.state.store.resolve_quick(id, true, Some("EXP-1500")).unwrap();
+    let (_, list) = send(&ctx.app, get("/api/v1/expenses/quick", Some(&token))).await;
+    assert_eq!(list[0]["status"], "accepted");
+    assert_eq!(list[0]["expenseNumber"], "EXP-1500");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn revoked_device_loses_access() {
+    let ctx = setup();
+    let token = pair(&ctx, "phone-1").await;
+    assert!(ctx.state.store.revoke_device("phone-1").unwrap());
+    let (s, _) = send(&ctx.app, get("/api/v1/status", Some(&token))).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+    // Re-pairing issues a new working token.
+    let fresh = pair(&ctx, "phone-1").await;
+    let (s, _) = send(&ctx.app, get("/api/v1/status", Some(&fresh))).await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, _) = send(&ctx.app, get("/api/v1/status", Some(&token))).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reference_data_and_unknown_routes() {
+    let ctx = setup();
+    let token = pair(&ctx, "phone-1").await;
+    let (_, cats) = send(&ctx.app, get("/api/v1/categories", Some(&token))).await;
+    assert!(cats.as_array().unwrap().iter().any(|c| c["id"] == "cat-food"));
+    let (_, vendors) = send(&ctx.app, get("/api/v1/vendors", Some(&token))).await;
+    assert!(vendors.as_array().unwrap().len() >= 10);
+    let (s, e) = send(&ctx.app, get("/api/v1/nope", Some(&token))).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    assert_eq!(e["error"]["code"], "not_found");
+}

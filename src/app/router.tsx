@@ -1,6 +1,7 @@
-import { ChartColumn, HandCoins, LayoutDashboard, PiggyBank, Receipt, ScanText, Store, Tags } from "lucide-react";
+import { ChartColumn, HandCoins, PiggyBank, Receipt, ScanText, Store, Tags } from "lucide-react";
 import { createHashRouter } from "react-router";
 import { AppShell } from "@/components/app-shell/app-shell";
+import { DashboardPage } from "@/features/dashboard/dashboard-page";
 import { PlaceholderPage } from "@/features/placeholder/placeholder-page";
 import { ScannerPage } from "@/features/scanner/scanner-page";
 import { SettingsPage } from "@/features/settings/settings-page";
@@ -15,7 +16,7 @@ export const router = createHashRouter([
     children: [
       {
         index: true,
-        element: <PlaceholderPage title="Dashboard" icon={LayoutDashboard} milestone="the next commit" body="KPIs, charts and budgets." />,
+        element: <DashboardPage />,
       },
       {
         path: "expenses",

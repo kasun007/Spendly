@@ -1,0 +1,239 @@
+/**
+ * Shared domain types. These mirror the Tauri command DTOs in docs/design.md §4.
+ * All money values are integer minor units (cents). Dates are ISO `YYYY-MM-DD`.
+ */
+
+export type Minor = number;
+export type ISODate = string;
+export type CurrencyCode = "LKR" | "USD" | "EUR" | "GBP" | "INR";
+
+export type CategoryKind = "expense" | "income";
+
+export interface Category {
+  id: string;
+  name: string;
+  color: string;
+  kind: CategoryKind;
+  archived?: boolean;
+}
+
+export interface Vendor {
+  id: string;
+  name: string;
+  defaultCategoryId?: string;
+}
+
+export type PaymentMethod = "Cash" | "Card" | "Bank transfer" | "Cheque";
+export const PAYMENT_METHODS: PaymentMethod[] = ["Cash", "Card", "Bank transfer", "Cheque"];
+
+export type ExpenseStatus = "paid" | "unpaid" | "draft";
+
+export interface Expense {
+  id: string;
+  number: string; // EXP-1203
+  date: ISODate;
+  vendorId: string;
+  vendorName: string;
+  description: string;
+  categoryId: string;
+  paymentMethod: PaymentMethod;
+  status: ExpenseStatus;
+  amountMinor: Minor;
+  currency: CurrencyCode;
+  vatMinor?: Minor;
+  note?: string;
+  receiptId?: string;
+  recurring: boolean;
+  needsReview: boolean;
+}
+
+export interface Income {
+  id: string;
+  date: ISODate;
+  source: string;
+  categoryId: string;
+  amountMinor: Minor;
+  currency: CurrencyCode;
+  note?: string;
+}
+
+export interface Budget {
+  id: string;
+  categoryId: string | null; // null = overall
+  limitMinor: Minor;
+}
+
+/* ---------- Date ranges ---------- */
+
+export type RangePreset = "today" | "week" | "month" | "lastMonth" | "year" | "custom";
+
+export interface DateRange {
+  preset: RangePreset;
+  from: ISODate;
+  to: ISODate; // inclusive
+}
+
+/* ---------- Dashboard ---------- */
+
+export interface Kpi {
+  valueMinor: Minor;
+  previousMinor: Minor;
+}
+
+export interface MonthlyPoint {
+  month: string; // YYYY-MM
+  totalMinor: Minor;
+}
+
+export interface BudgetUsage {
+  budgetId: string;
+  categoryId: string | null;
+  name: string;
+  limitMinor: Minor;
+  spentMinor: Minor;
+}
+
+export interface CategoryTotal {
+  categoryId: string;
+  totalMinor: Minor;
+}
+
+export type Transaction =
+  | ({ kind: "expense" } & Expense)
+  | ({ kind: "income" } & Income);
+
+export interface DashboardSummary {
+  range: DateRange;
+  previousLabel: string;
+  expenses: Kpi;
+  income: Kpi;
+  outstanding: Kpi;
+  monthly: MonthlyPoint[];
+  budgets: BudgetUsage[];
+  topCategories: CategoryTotal[];
+  recent: Transaction[];
+  receiptsWaiting: number;
+}
+
+/* ---------- Expenses list ---------- */
+
+export type ExpenseView = "all" | "unpaid" | "recurring" | "drafts" | "review";
+
+export interface ExpenseFilters {
+  search?: string;
+  from?: ISODate;
+  to?: ISODate;
+  categoryIds?: string[];
+  paymentMethods?: PaymentMethod[];
+  vendorIds?: string[];
+  statuses?: ExpenseStatus[];
+}
+
+export interface ExpenseQuery {
+  view: ExpenseView;
+  filters: ExpenseFilters;
+}
+
+export interface ExpenseListResult {
+  rows: Expense[];
+  total: number;
+  sumMinor: Minor;
+  unpaidMinor: Minor;
+  viewCounts: Record<ExpenseView, number>;
+}
+
+export type ExpenseInput = Omit<Expense, "id" | "number" | "vendorName" | "needsReview" | "recurring"> & {
+  vendorName: string;
+  recurring?: boolean;
+};
+
+/* ---------- Receipt review ---------- */
+
+export type Confidence = "high" | "medium" | "low" | "none";
+
+/** Bounding box in receipt image pixel coordinates. */
+export interface BBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface ExtractedField<T = string> {
+  value: T | null;
+  score: number; // 0..1, 0 when not found
+  bbox?: BBox;
+  hint?: string;
+  aiSuggested?: boolean;
+}
+
+export interface ReceiptItem {
+  id: string;
+  name: string;
+  qtyMilli: number; // quantity × 1000
+  unitMinor: Minor;
+  totalMinor: Minor;
+  bbox?: BBox;
+  ocrFlag?: string;
+}
+
+export type PipelineStep = "upload" | "enhance" | "ocr" | "ai" | "review";
+
+export interface ReceiptReview {
+  id: string;
+  fileName: string;
+  image: { width: number; height: number; original: string; enhanced: string; pages: number };
+  steps: { step: PipelineStep; ms?: number }[];
+  engine: string;
+  overallScore: number;
+  queue: { index: number; total: number; prevId?: string; nextId?: string };
+  duplicateOf?: { expenseNumber: string; expenseId: string };
+  fields: {
+    vendor: ExtractedField;
+    receiptNumber: ExtractedField;
+    date: ExtractedField; // ISO
+    time: ExtractedField;
+    category: ExtractedField; // category id
+    paymentMethod: ExtractedField<PaymentMethod>;
+    currency: ExtractedField<CurrencyCode>;
+    vat: ExtractedField<Minor>;
+  };
+  vendorMatch?: { vendorId: string; receiptCount: number };
+  items: ReceiptItem[];
+  subtotal: ExtractedField<Minor>;
+  discount: ExtractedField<Minor>;
+  total: ExtractedField<Minor>;
+}
+
+export interface ReceiptApproval {
+  vendor: string;
+  receiptNumber: string;
+  date: ISODate;
+  time: string;
+  categoryId: string;
+  paymentMethod: PaymentMethod;
+  currency: CurrencyCode;
+  vatMinor: Minor;
+  discountMinor: Minor;
+  totalMinor: Minor;
+  items: ReceiptItem[];
+}
+
+/* ---------- Settings ---------- */
+
+export type ThemePreference = "light" | "dark" | "system";
+
+export interface AppSettings {
+  theme: ThemePreference;
+  currency: CurrencyCode;
+  userName: string;
+  vatRateBp: number | null; // basis points, e.g. 1800 = 18%
+}
+
+/* ---------- Errors ---------- */
+
+export interface ApiError {
+  code: "NOT_FOUND" | "VALIDATION" | "OCR_FAILED" | "IO" | "AI_UNAVAILABLE" | "INTERNAL";
+  message: string;
+  hint?: string;
+}

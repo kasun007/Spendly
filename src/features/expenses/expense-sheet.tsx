@@ -1,0 +1,262 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import { format, isValid, parse } from "date-fns";
+import { useEffect } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { z } from "zod";
+import { useUi } from "@/app/ui-state";
+import { CategoryDot, ShortcutHint } from "@/components/common";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Textarea } from "@/components/ui/textarea";
+import { formatDate, toISO } from "@/lib/dates";
+import { parseMoney, toInputString } from "@/lib/money";
+import { useSaveExpense } from "@/lib/mutations";
+import { useCategories, useVendors } from "@/lib/queries";
+import { PAYMENT_METHODS, type ExpenseStatus, type PaymentMethod } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+const schema = z.object({
+  amount: z
+    .string()
+    .trim()
+    .min(1, "Enter an amount")
+    .refine((s) => {
+      const v = parseMoney(s);
+      return v !== null && v > 0;
+    }, "Enter an amount greater than 0, with up to 2 decimals"),
+  vendor: z.string().trim().min(1, "Enter who you paid").max(120),
+  date: z
+    .string()
+    .trim()
+    .refine((s) => isValid(parse(s, "dd/MM/yyyy", new Date())), "Use DD/MM/YYYY"),
+  description: z.string().trim().max(200),
+  categoryId: z.string().min(1, "Choose a category"),
+  paymentMethod: z.enum(PAYMENT_METHODS as [PaymentMethod, ...PaymentMethod[]]),
+  status: z.enum(["paid", "unpaid"]),
+  note: z.string().max(500),
+});
+
+type FormValues = z.infer<typeof schema>;
+
+const LAST_CATEGORY = "spendly.lastCategory";
+
+export function ExpenseSheet() {
+  const { expenseSheet, closeExpenseSheet } = useUi();
+  const editing = expenseSheet.editing;
+  const { data: categories = [] } = useCategories();
+  const { data: vendors = [] } = useVendors();
+  const save = useSaveExpense();
+
+  const form = useForm<FormValues>({ resolver: zodResolver(schema), mode: "onTouched" });
+  const { register, handleSubmit, control, reset, formState } = form;
+
+  useEffect(() => {
+    if (!expenseSheet.open) return;
+    reset(
+      editing
+        ? {
+            amount: toInputString(editing.amountMinor),
+            vendor: editing.vendorName,
+            date: formatDate(editing.date),
+            description: editing.description,
+            categoryId: editing.categoryId,
+            paymentMethod: editing.paymentMethod,
+            status: editing.status === "unpaid" ? "unpaid" : "paid",
+            note: editing.note ?? "",
+          }
+        : {
+            amount: "",
+            vendor: "",
+            date: format(new Date(), "dd/MM/yyyy"),
+            description: "",
+            categoryId: localStorage.getItem(LAST_CATEGORY) ?? "cat-food",
+            paymentMethod: "Card",
+            status: "paid",
+            note: "",
+          },
+    );
+  }, [expenseSheet.open, editing, reset]);
+
+  const onSubmit = handleSubmit(async (v) => {
+    localStorage.setItem(LAST_CATEGORY, v.categoryId);
+    const status: ExpenseStatus = editing?.status === "draft" && v.status === "paid" ? "paid" : v.status;
+    await save.mutateAsync({
+      id: editing?.id,
+      input: {
+        amountMinor: parseMoney(v.amount)!,
+        vendorName: v.vendor,
+        vendorId: "",
+        date: toISO(parse(v.date, "dd/MM/yyyy", new Date())),
+        description: v.description,
+        categoryId: v.categoryId,
+        paymentMethod: v.paymentMethod,
+        status,
+        currency: editing?.currency ?? "LKR",
+        note: v.note || undefined,
+        receiptId: editing?.receiptId,
+        recurring: editing?.recurring,
+      },
+    });
+    closeExpenseSheet();
+  });
+
+  const expenseCategories = categories.filter((c) => c.kind === "expense" && !c.archived);
+  const err = formState.errors;
+
+  return (
+    <Sheet open={expenseSheet.open} onOpenChange={(o) => !o && closeExpenseSheet()}>
+      <SheetContent side="right" className="w-[480px] gap-0 bg-card sm:max-w-[480px]">
+        <SheetHeader className="border-b px-6 py-4">
+          <SheetTitle className="text-sm font-semibold">{editing ? `Edit ${editing.number}` : "New expense"}</SheetTitle>
+          <SheetDescription className="text-xs">
+            {editing ? "Changes are saved locally." : "Amount, who you paid and a category are all you need."}
+          </SheetDescription>
+        </SheetHeader>
+
+        <form
+          id="expense-form"
+          onSubmit={onSubmit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void onSubmit();
+          }}
+          className="flex flex-1 flex-col gap-4 overflow-y-auto px-6 py-5"
+          noValidate
+        >
+          <Field label="Amount" htmlFor="amount" error={err.amount?.message}>
+            <div className="flex items-center gap-2">
+              <span className="text-[13px] text-muted-foreground">LKR</span>
+              <Input
+                id="amount"
+                inputMode="decimal"
+                autoFocus
+                placeholder="0.00"
+                autoComplete="off"
+                className="h-11 text-right text-[22px] font-semibold num"
+                aria-invalid={!!err.amount}
+                {...register("amount")}
+              />
+            </div>
+          </Field>
+
+          <Field label="Vendor" htmlFor="vendor" error={err.vendor?.message}>
+            <Input id="vendor" list="vendor-list" autoComplete="off" className="h-[34px]" aria-invalid={!!err.vendor} {...register("vendor")} />
+            <datalist id="vendor-list">
+              {vendors.map((v) => (
+                <option key={v.id} value={v.name} />
+              ))}
+            </datalist>
+          </Field>
+
+          <div className="grid grid-cols-2 gap-3.5">
+            <Field label="Date" htmlFor="date" error={err.date?.message}>
+              <Input id="date" placeholder="DD/MM/YYYY" className="h-[34px] num" aria-invalid={!!err.date} {...register("date")} />
+            </Field>
+            <Field label="Category" htmlFor="category" error={err.categoryId?.message}>
+              <Controller
+                control={control}
+                name="categoryId"
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <SelectTrigger id="category" className="h-[34px] w-full">
+                      <SelectValue placeholder="Choose…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {expenseCategories.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          <CategoryDot color={c.color} />
+                          {c.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            </Field>
+            <Field label="Payment" htmlFor="payment">
+              <Controller
+                control={control}
+                name="paymentMethod"
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <SelectTrigger id="payment" className="h-[34px] w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {PAYMENT_METHODS.map((m) => (
+                        <SelectItem key={m} value={m}>
+                          {m}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            </Field>
+            <Field label="Status">
+              <Controller
+                control={control}
+                name="status"
+                render={({ field }) => (
+                  <div role="radiogroup" aria-label="Status" className="flex h-[34px] rounded-[9px] bg-muted p-[3px]">
+                    {(["paid", "unpaid"] as const).map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        role="radio"
+                        aria-checked={field.value === s}
+                        onClick={() => field.onChange(s)}
+                        className={cn(
+                          "flex-1 rounded-[7px] text-[13px] capitalize text-muted-foreground transition-colors",
+                          field.value === s && "bg-card font-medium text-foreground shadow-[0_1px_2px_rgba(0,0,0,.08)]",
+                        )}
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              />
+            </Field>
+          </div>
+
+          <Field label="Description" htmlFor="description">
+            <Input id="description" className="h-[34px]" {...register("description")} />
+          </Field>
+
+          <Field label="Note" htmlFor="note" error={err.note?.message}>
+            <Textarea id="note" rows={3} className="resize-none" {...register("note")} />
+          </Field>
+        </form>
+
+        <SheetFooter className="flex-row justify-end gap-2 border-t px-6 py-3">
+          <Button variant="outline" onClick={closeExpenseSheet}>
+            Cancel
+          </Button>
+          <Button type="submit" form="expense-form" disabled={save.isPending}>
+            {editing ? "Save changes" : "Add expense"}
+            <ShortcutHint keys="mod+enter" />
+          </Button>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function Field({ label, htmlFor, error, children }: { label: string; htmlFor?: string; error?: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={htmlFor} className="text-xs font-normal text-muted-foreground">
+        {label}
+      </Label>
+      {children}
+      {error && (
+        <p role="alert" className="text-[11px] text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

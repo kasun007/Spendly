@@ -127,6 +127,8 @@ export interface ExpenseFilters {
   paymentMethods?: PaymentMethod[];
   vendorIds?: string[];
   statuses?: ExpenseStatus[];
+  minMinor?: Minor;
+  maxMinor?: Minor;
 }
 
 export interface ExpenseQuery {

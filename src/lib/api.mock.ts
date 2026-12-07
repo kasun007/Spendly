@@ -219,6 +219,8 @@ export const mockApi: Api = {
       if (f.paymentMethods?.length && !f.paymentMethods.includes(e.paymentMethod)) return false;
       if (f.vendorIds?.length && !f.vendorIds.includes(e.vendorId)) return false;
       if (f.statuses?.length && !f.statuses.includes(e.status)) return false;
+      if (f.minMinor !== undefined && e.amountMinor < f.minMinor) return false;
+      if (f.maxMinor !== undefined && e.amountMinor > f.maxMinor) return false;
       if (q && !`${e.vendorName} ${e.description} ${e.note ?? ""} ${e.number}`.toLowerCase().includes(q)) return false;
       return true;
     });

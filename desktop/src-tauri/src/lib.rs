@@ -1,9 +1,11 @@
 //! Spendly desktop core.
 //!
 //! The UI still runs on a typed mock API for expenses (`src/lib/api.mock.ts`); the SQLite
-//! ledger and receipt pipeline land in M2/M3 (docs/design.md §4–§5).
+//! ledger and receipt pipeline land in M2/M3 (docs/design.md §4–§5). Until then, expenses the
+//! user creates or approves are kept durable by the interim `ledger` store.
 //! The mobile companion server is real: see `mobile/` and docs/mobile-companion.md.
 
+pub mod ledger;
 pub mod mobile;
 
 use std::sync::Arc;
@@ -96,13 +98,39 @@ fn mobile_resolve_quick(c: Ctl<'_>, id: String, accepted: bool, expense_number: 
     c.resolve_quick(&id, accepted, expense_number.as_deref())
 }
 
+/* ---------- Interim expense ledger ---------- */
+
+type LedgerState<'a> = State<'a, ledger::Ledger>;
+
+#[tauri::command]
+fn ledger_list(l: LedgerState<'_>) -> Result<Vec<serde_json::Value>, String> {
+    l.list().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn ledger_put(l: LedgerState<'_>, expense: serde_json::Value) -> Result<(), String> {
+    l.put(&expense)
+}
+
+#[tauri::command]
+fn ledger_delete(l: LedgerState<'_>, ids: Vec<String>) -> Result<usize, String> {
+    l.delete(&ids).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn ledger_next_number(l: LedgerState<'_>, floor: i64) -> Result<i64, String> {
+    l.next_number(floor).map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_os::init())
         .setup(|app| {
-            let dir = app.path().app_data_dir()?.join("mobile");
+            let data_dir = app.path().app_data_dir()?;
+            app.manage(ledger::Ledger::open(&data_dir.join("ledger.db"))?);
+            let dir = data_dir.join("mobile");
             let state = AppState::open(&dir, env!("CARGO_PKG_VERSION"))?;
             let controller = Arc::new(MobileController::new(state));
 
@@ -149,6 +177,10 @@ pub fn run() {
             mobile_resolve_receipt,
             mobile_reopen_receipt,
             mobile_resolve_quick,
+            ledger_list,
+            ledger_put,
+            ledger_delete,
+            ledger_next_number,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Spendly");

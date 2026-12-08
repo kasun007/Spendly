@@ -9,6 +9,7 @@ import { UiStateProvider } from "@/app/ui-state";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/hooks/use-theme";
+import { initMockApi } from "@/lib/api.mock";
 
 /** Fade out the splash in index.html once the app has painted, keeping it up briefly so it doesn't flicker. */
 function hideSplash() {
@@ -28,18 +29,22 @@ const queryClient = new QueryClient({
   },
 });
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <ThemeProvider>
-        <TooltipProvider delayDuration={300}>
-          <UiStateProvider>
-            <RouterProvider router={router} />
-          </UiStateProvider>
-          <Toaster />
-        </TooltipProvider>
-      </ThemeProvider>
-    </QueryClientProvider>
-  </React.StrictMode>,
-);
-requestAnimationFrame(() => requestAnimationFrame(hideSplash));
+// Load saved expenses (behind the splash) before the first render.
+void initMockApi().finally(() => {
+  ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+    <React.StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider>
+          <TooltipProvider delayDuration={300}>
+            <UiStateProvider>
+              <RouterProvider router={router} />
+            </UiStateProvider>
+            <Toaster />
+          </TooltipProvider>
+        </ThemeProvider>
+      </QueryClientProvider>
+    </React.StrictMode>,
+  );
+  requestAnimationFrame(() => requestAnimationFrame(hideSplash));
+});
+

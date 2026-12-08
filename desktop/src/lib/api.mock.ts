@@ -2,7 +2,8 @@ import { format, startOfMonth, subMonths } from "date-fns";
 import type { Api } from "./api";
 import { fromISO, inRange, previousRange, toISO } from "./dates";
 import { sumMinor } from "./money";
-import { inboxOrEmpty, mobile } from "./mobile";
+import { LEDGER_FIRST_NUMBER, ledger } from "./ledger";
+import { inboxOrEmpty, isTauri, mobile } from "./mobile";
 import { isMobileQuickId, isMobileReceiptId, mobileQuickKey, mobileReceiptKey, quickToExpense, reviewFromInbox } from "./mobile-inbox";
 import { buildReceipts } from "./mock/receipts";
 import { buildSeed, CATEGORIES, VENDORS } from "./mock/seed";
@@ -49,12 +50,62 @@ const empty = flag("spendly.mock.empty") === "1";
 const seed = buildSeed(now);
 let expenses: Expense[] = empty ? [] : seed.expenses;
 const deleted = new Map<string, Expense>();
+const restorable = new Set<string>();
 const income = empty ? [] : seed.income;
 const budgets = seed.budgets;
 const vendors: Vendor[] = [...VENDORS];
 let receipts: ReceiptReview[] = empty ? [] : buildReceipts(now);
 const decided = new Map<string, ReceiptReview>();
 let nextNumber = 1001 + seed.expenses.length;
+
+/* ---------- Durable expenses (desktop app) ----------
+ * Demo data is regenerated on every launch, but expenses the user adds or approves (including
+ * phone submissions) are written through to the interim ledger and reloaded at start-up. */
+
+/** Ids of expenses that live in the durable ledger. */
+const saved = new Set<string>();
+
+/** Load saved expenses. main.tsx awaits this before the first render (behind the splash). */
+export async function initMockApi(): Promise<void> {
+  if (!isTauri()) return;
+  try {
+    const rows = await ledger.list();
+    rows.forEach((e) => saved.add(e.id));
+    expenses = [...expenses.filter((e) => !saved.has(e.id)), ...rows];
+  } catch (e) {
+    console.error("Couldn't load saved expenses", e);
+  }
+}
+
+/** Id and number for a new expense: durable and never reused in the desktop app. */
+async function newIdentity(): Promise<{ id: string; number: string }> {
+  if (!isTauri()) {
+    const n = nextNumber++;
+    return { id: `exp-${n}`, number: `EXP-${n}` };
+  }
+  const n = await ledger.nextNumber(LEDGER_FIRST_NUMBER);
+  return { id: `exp-${crypto.randomUUID()}`, number: `EXP-${n}` };
+}
+
+async function persist(list: Expense[]): Promise<void> {
+  if (!isTauri() || !list.length) return;
+  try {
+    await Promise.all(list.map((e) => ledger.put(e)));
+    list.forEach((e) => saved.add(e.id));
+  } catch (e) {
+    throw { code: "IO", message: "Couldn't save the expense to disk.", hint: String(e) } satisfies ApiError;
+  }
+}
+
+async function unpersist(ids: string[]): Promise<void> {
+  const ours = ids.filter((id) => saved.has(id));
+  if (!isTauri() || !ours.length) return;
+  await ledger.remove(ours);
+  ours.forEach((id) => saved.delete(id));
+}
+
+/** Persist only expenses that are already durable (edits to demo rows stay in memory). */
+const persistSaved = (list: Expense[]) => persist(list.filter((e) => saved.has(e.id)));
 
 const defaultSettings: AppSettings = { theme: "system", currency: "LKR", userName: "Kasun", vatRateBp: null };
 
@@ -99,19 +150,18 @@ function relayout(list: ReceiptReview[]): ReceiptReview[] {
 }
 receipts = relayout(receipts);
 
-function receiptToExpense(id: string, data: ReceiptApproval, status: Expense["status"]): Expense {
-  const expense = expenseFromReceipt(id, data, status);
+async function receiptToExpense(id: string, data: ReceiptApproval, status: Expense["status"]): Promise<Expense> {
+  const expense = await expenseFromReceipt(id, data, status);
   const r = receipts.find((x) => x.id === id);
   if (r) decided.set(id, r);
   receipts = relayout(receipts.filter((x) => x.id !== id));
   return expense;
 }
 
-function expenseFromReceipt(id: string, data: ReceiptApproval, status: Expense["status"]): Expense {
+async function expenseFromReceipt(id: string, data: ReceiptApproval, status: Expense["status"]): Promise<Expense> {
   const vendor = vendorFor(data.vendor);
   const expense: Expense = {
-    id: `exp-${nextNumber}`,
-    number: `EXP-${nextNumber++}`,
+    ...(await newIdentity()),
     date: data.date,
     vendorId: vendor.id,
     vendorName: vendor.name,
@@ -127,6 +177,7 @@ function expenseFromReceipt(id: string, data: ReceiptApproval, status: Expense["
     recurring: false,
     needsReview: status === "draft",
   };
+  await persist([expense]);
   expenses = [...expenses, expense];
   return expense;
 }
@@ -289,13 +340,13 @@ export const mockApi: Api = {
     const vendor = vendorFor(input.vendorName);
     const expense: Expense = {
       ...input,
-      id: `exp-${nextNumber}`,
-      number: `EXP-${nextNumber++}`,
+      ...(await newIdentity()),
       vendorId: vendor.id,
       vendorName: vendor.name,
       recurring: input.recurring ?? false,
       needsReview: false,
     };
+    await persist([expense]);
     expenses = [...expenses, expense];
     return delay(expense);
   },
@@ -329,6 +380,7 @@ export const mockApi: Api = {
       ...patch,
       ...(vendor ? { vendorId: vendor.id, vendorName: vendor.name } : {}),
     } as Expense;
+    await persistSaved([updated]);
     expenses = expenses.map((e) => (e.id === id ? updated : e));
     return delay(updated);
   },
@@ -336,6 +388,7 @@ export const mockApi: Api = {
   async bulkUpdateExpenses(ids, patch) {
     const set = new Set(ids);
     expenses = expenses.map((e) => (set.has(e.id) ? { ...e, ...patch } : e));
+    await persistSaved(expenses.filter((e) => set.has(e.id)));
     return delay(expenses.filter((e) => set.has(e.id)));
   },
 
@@ -345,6 +398,10 @@ export const mockApi: Api = {
     await Promise.all(phone.map((e) => mobile.resolveQuick(mobileQuickKey(e.id), false)));
     const removed = expenses.filter((e) => set.has(e.id));
     removed.forEach((e) => deleted.set(e.id, e));
+    // Remember which were durable so Undo can write them back.
+    const wasSaved = removed.filter((e) => saved.has(e.id)).map((e) => e.id);
+    await unpersist(wasSaved);
+    wasSaved.forEach((id) => restorable.add(id));
     expenses = expenses.filter((e) => !set.has(e.id));
     // Discarded phone drafts can't be restored by Undo; the phone shows them as discarded.
     return delay([...removed, ...phone]);
@@ -353,6 +410,8 @@ export const mockApi: Api = {
   async restoreExpenses(ids) {
     const back = ids.map((id) => deleted.get(id)).filter((e): e is Expense => !!e);
     ids.forEach((id) => deleted.delete(id));
+    await persist(back.filter((e) => restorable.has(e.id)));
+    back.forEach((e) => restorable.delete(e.id));
     expenses = [...expenses, ...back];
     return delay(undefined);
   },
@@ -380,23 +439,24 @@ export const mockApi: Api = {
 
   async approveReceipt(id, data) {
     if (isMobileReceiptId(id)) {
-      const expense = expenseFromReceipt(id, data, "paid");
+      const expense = await expenseFromReceipt(id, data, "paid");
       await mobile.resolveReceipt(mobileReceiptKey(id), true, expense.number);
       return delay(expense, 0);
     }
-    return delay(receiptToExpense(id, data, "paid"));
+    return delay(await receiptToExpense(id, data, "paid"));
   },
 
   async saveReceiptDraft(id, data) {
     if (isMobileReceiptId(id)) {
-      const expense = expenseFromReceipt(id, data, "draft");
+      const expense = await expenseFromReceipt(id, data, "draft");
       await mobile.resolveReceipt(mobileReceiptKey(id), true, expense.number);
       return delay(expense, 0);
     }
-    return delay(receiptToExpense(id, data, "draft"));
+    return delay(await receiptToExpense(id, data, "draft"));
   },
 
   async undoReceiptDecision(receiptId, expenseId) {
+    await unpersist([expenseId]);
     expenses = expenses.filter((e) => e.id !== expenseId);
     if (isMobileReceiptId(receiptId)) {
       await mobile.reopenReceipt(mobileReceiptKey(receiptId));

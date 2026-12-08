@@ -13,7 +13,8 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Textarea } from "@/components/ui/textarea";
 import { formatDate, toISO } from "@/lib/dates";
 import { parseMoney, toInputString } from "@/lib/money";
-import { useSaveExpense } from "@/lib/mutations";
+import { isMobileQuickId } from "@/lib/mobile-inbox";
+import { useDeleteExpenses, useSaveExpense } from "@/lib/mutations";
 import { useCategories, useVendors } from "@/lib/queries";
 import { PAYMENT_METHODS, type ExpenseStatus, type PaymentMethod } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -49,6 +50,8 @@ export function ExpenseSheet() {
   const { data: categories = [] } = useCategories();
   const { data: vendors = [] } = useVendors();
   const save = useSaveExpense();
+  const discard = useDeleteExpenses();
+  const fromPhone = !!editing && isMobileQuickId(editing.id) && editing.status === "draft";
 
   const form = useForm<FormValues>({ resolver: zodResolver(schema), mode: "onTouched" });
   const { register, handleSubmit, control, reset, formState } = form;
@@ -110,9 +113,15 @@ export function ExpenseSheet() {
     <Sheet open={expenseSheet.open} onOpenChange={(o) => !o && closeExpenseSheet()}>
       <SheetContent side="right" className="w-[480px] gap-0 bg-card sm:max-w-[480px]">
         <SheetHeader className="border-b px-6 py-4">
-          <SheetTitle className="text-sm font-semibold">{editing ? `Edit ${editing.number}` : "New expense"}</SheetTitle>
+          <SheetTitle className="text-sm font-semibold">
+            {fromPhone ? "Review expense from your phone" : editing ? `Edit ${editing.number}` : "New expense"}
+          </SheetTitle>
           <SheetDescription className="text-xs">
-            {editing ? "Changes are saved locally." : "Amount, who you paid and a category are all you need."}
+            {fromPhone
+              ? "Check the details, then approve to add it to your expenses. The phone is told when it's saved."
+              : editing
+                ? "Changes are saved locally."
+                : "Amount, who you paid and a category are all you need."}
           </SheetDescription>
         </SheetHeader>
 
@@ -232,11 +241,24 @@ export function ExpenseSheet() {
         </form>
 
         <SheetFooter className="flex-row justify-end gap-2 border-t px-6 py-3">
+          {fromPhone && (
+            <Button
+              variant="outline"
+              className="mr-auto text-destructive hover:text-destructive"
+              disabled={discard.isPending}
+              onClick={() => {
+                discard.mutate([editing.id]);
+                closeExpenseSheet();
+              }}
+            >
+              Discard
+            </Button>
+          )}
           <Button variant="outline" onClick={closeExpenseSheet}>
             Cancel
           </Button>
           <Button type="submit" form="expense-form" disabled={save.isPending}>
-            {editing ? "Save changes" : "Add expense"}
+            {fromPhone ? "Approve" : editing ? "Save changes" : "Add expense"}
             <ShortcutHint keys="mod+enter" />
           </Button>
         </SheetFooter>

@@ -8,10 +8,25 @@ import {
   type RowSelectionState,
   type SortingState,
 } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Paperclip, Repeat, X } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Paperclip,
+  Repeat,
+  Smartphone,
+  X,
+} from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useOverlayOpen, useUi } from "@/app/ui-state";
-import { CategoryDot, CategoryLabel, Money, StatusBadge } from "@/components/common";
+import {
+  CategoryDot,
+  CategoryLabel,
+  Money,
+  StatusBadge,
+} from "@/components/common";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,11 +39,21 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useHotkey } from "@/hooks/use-hotkeys";
 import { formatDate } from "@/lib/dates";
 import { formatMoney, sumMinor } from "@/lib/money";
-import { useBulkUpdate, useDeleteExpenses } from "@/lib/mutations";
+import { isMobileQuickId } from "@/lib/mobile-inbox";
+import {
+  useApprovePhoneDraft,
+  useBulkUpdate,
+  useDeleteExpenses,
+} from "@/lib/mutations";
 import { useCategories, useCategoryMap } from "@/lib/queries";
 import type { Expense } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -36,6 +61,10 @@ import type { GroupBy } from "./filter-bar";
 
 const PAGE_SIZE = 20;
 const col = createColumnHelper<Expense>();
+
+/** An expense sent from a paired phone that hasn't been approved yet. */
+export const isPhoneDraft = (e: Expense) =>
+  isMobileQuickId(e.id) && e.status === "draft";
 
 export function ExpensesTable({
   rows,
@@ -54,8 +83,12 @@ export function ExpensesTable({
   const { data: allCategories = [] } = useCategories();
   const del = useDeleteExpenses();
   const bulk = useBulkUpdate();
+  const approve = useApprovePhoneDraft();
+  const hasPhoneDrafts = rows.some(isPhoneDraft);
 
-  const [sorting, setSorting] = useState<SortingState>([{ id: "date", desc: true }]);
+  const [sorting, setSorting] = useState<SortingState>([
+    { id: "date", desc: true },
+  ]);
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const [active, setActive] = useState(0);
   const [confirmIds, setConfirmIds] = useState<string[] | null>(null);
@@ -83,7 +116,13 @@ export function ExpensesTable({
         header: ({ table }) => (
           <Checkbox
             aria-label="Select all on this page"
-            checked={table.getIsAllPageRowsSelected() ? true : table.getIsSomePageRowsSelected() ? "indeterminate" : false}
+            checked={
+              table.getIsAllPageRowsSelected()
+                ? true
+                : table.getIsSomePageRowsSelected()
+                  ? "indeterminate"
+                  : false
+            }
             onCheckedChange={(v) => table.toggleAllPageRowsSelected(!!v)}
           />
         ),
@@ -100,7 +139,11 @@ export function ExpensesTable({
         header: "Date",
         size: 96,
         sortDescFirst: true,
-        cell: (c) => <span className="text-muted-foreground num">{formatDate(c.getValue())}</span>,
+        cell: (c) => (
+          <span className="text-muted-foreground num">
+            {formatDate(c.getValue())}
+          </span>
+        ),
       }),
       col.accessor("vendorName", {
         header: "Vendor",
@@ -108,14 +151,29 @@ export function ExpensesTable({
         cell: (c) => (
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate font-medium">{c.getValue()}</span>
-            {c.row.original.recurring && <Repeat className="size-3 shrink-0 text-muted-foreground" aria-label="Recurring" />}
+            {c.row.original.recurring && (
+              <Repeat
+                className="size-3 shrink-0 text-muted-foreground"
+                aria-label="Recurring"
+              />
+            )}
+            {isMobileQuickId(c.row.original.id) && (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-sm border bg-card px-1.5 py-px text-[11px] text-muted-foreground">
+                <Smartphone className="size-3" aria-hidden />
+                Phone
+              </span>
+            )}
           </span>
         ),
       }),
       col.accessor("description", {
         header: "Description",
         enableSorting: false,
-        cell: (c) => <span className="block truncate text-muted-foreground">{c.getValue() || "—"}</span>,
+        cell: (c) => (
+          <span className="block truncate text-muted-foreground">
+            {c.getValue() || "—"}
+          </span>
+        ),
       }),
       col.accessor("categoryId", {
         header: "Category",
@@ -123,13 +181,31 @@ export function ExpensesTable({
         enableSorting: false,
         cell: (c) => <CategoryLabel id={c.getValue()} />,
       }),
-      col.accessor("paymentMethod", { header: "Payment", size: 110, enableSorting: false, cell: (c) => <span className="text-muted-foreground">{c.getValue()}</span> }),
-      col.accessor("status", { header: "Status", size: 84, enableSorting: false, cell: (c) => <StatusBadge status={c.getValue()} /> }),
+      col.accessor("paymentMethod", {
+        header: "Payment",
+        size: 110,
+        enableSorting: false,
+        cell: (c) => (
+          <span className="text-muted-foreground">{c.getValue()}</span>
+        ),
+      }),
+      col.accessor("status", {
+        header: "Status",
+        size: 84,
+        enableSorting: false,
+        cell: (c) => <StatusBadge status={c.getValue()} />,
+      }),
       col.accessor("receiptId", {
         header: () => <Paperclip className="size-3.5" aria-label="Receipt" />,
         size: 36,
         enableSorting: false,
-        cell: (c) => (c.getValue() ? <Paperclip className="size-3.5 text-muted-foreground" aria-label="Has receipt" /> : null),
+        cell: (c) =>
+          c.getValue() ? (
+            <Paperclip
+              className="size-3.5 text-muted-foreground"
+              aria-label="Has receipt"
+            />
+          ) : null,
       }),
       col.accessor("amountMinor", {
         header: "Amount",
@@ -137,8 +213,47 @@ export function ExpensesTable({
         sortDescFirst: true,
         cell: (c) => <Money minor={c.getValue()} className="font-medium" />,
       }),
+      ...(hasPhoneDrafts
+        ? [
+            col.display({
+              id: "approve",
+              size: 176,
+              header: () => <span className="sr-only">Approve</span>,
+              cell: ({ row }) =>
+                isPhoneDraft(row.original) ? (
+                  <span className="flex justify-end gap-1.5">
+                    <Button
+                      size="sm"
+                      className="h-7 gap-1 px-2.5 text-xs"
+                      disabled={approve.isPending}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        approve.mutate(row.original);
+                      }}
+                    >
+                      <Check className="size-3.5" aria-hidden />
+                      Approve
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 px-2.5 text-xs"
+                      aria-label={`Discard ${row.original.vendorName} from phone`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setConfirmIds([row.original.id]);
+                      }}
+                    >
+                      Discard
+                    </Button>
+                  </span>
+                ) : null,
+            }),
+          ]
+        : []),
     ],
-    [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hasPhoneDrafts, approve.isPending],
   );
 
   const sortedRows = useMemo(() => {
@@ -170,25 +285,56 @@ export function ExpensesTable({
 
   useEffect(() => setActive(0), [pageIndex, groupBy, sorting]);
   useEffect(() => {
-    tableRef.current?.querySelector<HTMLElement>(`[data-row-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
+    tableRef.current
+      ?.querySelector<HTMLElement>(`[data-row-index="${active}"]`)
+      ?.scrollIntoView({ block: "nearest" });
   }, [active]);
 
   const activeRow = pageRows[active]?.original;
   const enabled = !overlay && !confirmIds;
 
-  useHotkey("j", () => setActive((i) => Math.min(pageRows.length - 1, i + 1)), { enabled });
+  useHotkey("j", () => setActive((i) => Math.min(pageRows.length - 1, i + 1)), {
+    enabled,
+  });
   useHotkey("k", () => setActive((i) => Math.max(0, i - 1)), { enabled });
-  useHotkey("x", () => activeRow && setRowSelection((s) => ({ ...s, [activeRow.id]: !s[activeRow.id] })), { enabled });
-  useHotkey("enter", () => activeRow && openEditExpense(activeRow), { enabled });
+  useHotkey(
+    "x",
+    () =>
+      activeRow &&
+      setRowSelection((s) => ({ ...s, [activeRow.id]: !s[activeRow.id] })),
+    { enabled },
+  );
+  useHotkey("enter", () => activeRow && openEditExpense(activeRow), {
+    enabled,
+  });
   useHotkey("e", () => activeRow && openEditExpense(activeRow), { enabled });
-  useHotkey("delete", () => {
-    const ids = selected.length ? selected.map((s) => s.id) : activeRow ? [activeRow.id] : [];
-    if (ids.length) setConfirmIds(ids);
-  }, { enabled });
-  useHotkey("escape", () => setRowSelection({}), { enabled: enabled && selected.length > 0 });
+  useHotkey(
+    "delete",
+    () => {
+      const ids = selected.length
+        ? selected.map((s) => s.id)
+        : activeRow
+          ? [activeRow.id]
+          : [];
+      if (ids.length) setConfirmIds(ids);
+    },
+    { enabled },
+  );
+  useHotkey("escape", () => setRowSelection({}), {
+    enabled: enabled && selected.length > 0,
+  });
+  useHotkey(
+    "a",
+    () => activeRow && isPhoneDraft(activeRow) && approve.mutate(activeRow),
+    { enabled: enabled && hasPhoneDrafts },
+  );
 
-  const confirmRows = confirmIds ? rows.filter((r) => confirmIds.includes(r.id)) : [];
+  const confirmRows = confirmIds
+    ? rows.filter((r) => confirmIds.includes(r.id))
+    : [];
   const confirmReceipts = confirmRows.filter((r) => r.receiptId).length;
+  const confirmPhoneOnly =
+    confirmRows.length > 0 && confirmRows.every(isPhoneDraft);
 
   let lastGroup: string | null = null;
 
@@ -203,7 +349,15 @@ export function ExpensesTable({
           <span className="pr-3 font-medium num">
             {selected.length} selected · {formatMoney(selectedTotal)}
           </span>
-          <BulkButton onClick={() => bulk.mutate({ ids: selected.map((s) => s.id), patch: { status: "paid" }, before: selected })}>
+          <BulkButton
+            onClick={() =>
+              bulk.mutate({
+                ids: selected.map((s) => s.id),
+                patch: { status: "paid" },
+                before: selected,
+              })
+            }
+          >
             Mark as paid
           </BulkButton>
           <DropdownMenu>
@@ -216,7 +370,13 @@ export function ExpensesTable({
                 .map((c) => (
                   <DropdownMenuItem
                     key={c.id}
-                    onSelect={() => bulk.mutate({ ids: selected.map((s) => s.id), patch: { categoryId: c.id }, before: selected })}
+                    onSelect={() =>
+                      bulk.mutate({
+                        ids: selected.map((s) => s.id),
+                        patch: { categoryId: c.id },
+                        before: selected,
+                      })
+                    }
                   >
                     <CategoryDot color={c.color} />
                     {c.name}
@@ -226,7 +386,10 @@ export function ExpensesTable({
           </DropdownMenu>
           <BulkButton onClick={() => onExport(selected)}>Export</BulkButton>
           <div className="ml-auto flex items-center gap-2">
-            <BulkButton className="text-[#FF8A8F] dark:text-[#B4232C]" onClick={() => setConfirmIds(selected.map((s) => s.id))}>
+            <BulkButton
+              className="text-[#FF8A8F] dark:text-[#B4232C]"
+              onClick={() => setConfirmIds(selected.map((s) => s.id))}
+            >
               Delete…
             </BulkButton>
             <button
@@ -240,11 +403,27 @@ export function ExpensesTable({
         </div>
       )}
 
-      <div ref={tableRef} className={cn("overflow-x-auto rounded-xl border bg-card transition-opacity", fetching && "opacity-70")}>
-        <table className="w-full min-w-[1000px] table-fixed border-collapse text-[13px]" aria-rowcount={rows.length}>
+      <div
+        ref={tableRef}
+        className={cn(
+          "overflow-x-auto rounded-xl border bg-card transition-opacity",
+          fetching && "opacity-70",
+        )}
+      >
+        <table
+          className="w-full min-w-[1000px] table-fixed border-collapse text-[13px]"
+          aria-rowcount={rows.length}
+        >
           <colgroup>
             {table.getVisibleLeafColumns().map((c) => (
-              <col key={c.id} style={["vendorName", "description"].includes(c.id) ? undefined : { width: c.getSize() }} />
+              <col
+                key={c.id}
+                style={
+                  ["vendorName", "description"].includes(c.id)
+                    ? undefined
+                    : { width: c.getSize() }
+                }
+              />
             ))}
           </colgroup>
           <thead className="bg-sidebar">
@@ -258,17 +437,36 @@ export function ExpensesTable({
                     <th
                       key={h.id}
                       scope="col"
-                      aria-sort={dir === "asc" ? "ascending" : dir === "desc" ? "descending" : undefined}
-                      className={cn("px-3 text-left text-xs font-medium text-muted-foreground first:pl-4", right && "pr-4 text-right")}
+                      aria-sort={
+                        dir === "asc"
+                          ? "ascending"
+                          : dir === "desc"
+                            ? "descending"
+                            : undefined
+                      }
+                      className={cn(
+                        "px-3 text-left text-xs font-medium text-muted-foreground first:pl-4",
+                        right && "pr-4 text-right",
+                      )}
                     >
                       {sortable ? (
                         <button
                           type="button"
                           onClick={h.column.getToggleSortingHandler()}
-                          className={cn("inline-flex items-center gap-1 hover:text-foreground", right && "flex-row-reverse")}
+                          className={cn(
+                            "inline-flex items-center gap-1 hover:text-foreground",
+                            right && "flex-row-reverse",
+                          )}
                         >
-                          {flexRender(h.column.columnDef.header, h.getContext())}
-                          {dir === "asc" ? <ArrowUp className="size-3" /> : dir === "desc" ? <ArrowDown className="size-3" /> : null}
+                          {flexRender(
+                            h.column.columnDef.header,
+                            h.getContext(),
+                          )}
+                          {dir === "asc" ? (
+                            <ArrowUp className="size-3" />
+                          ) : dir === "desc" ? (
+                            <ArrowDown className="size-3" />
+                          ) : null}
                         </button>
                       ) : (
                         flexRender(h.column.columnDef.header, h.getContext())
@@ -284,15 +482,23 @@ export function ExpensesTable({
               const key = groupBy !== "none" ? groupKey(row.original) : null;
               const showGroup = key !== null && key !== lastGroup;
               lastGroup = key;
-              const groupRows = showGroup ? rows.filter((r) => groupKey(r) === key) : [];
+              const groupRows = showGroup
+                ? rows.filter((r) => groupKey(r) === key)
+                : [];
               return (
                 <Fragment key={row.id}>
                   {showGroup && (
                     <tr className="h-9 border-b bg-muted/60">
-                      <td colSpan={columns.length} className="px-4 text-xs font-medium">
+                      <td
+                        colSpan={columns.length}
+                        className="px-4 text-xs font-medium"
+                      >
                         {key}
                         <span className="ml-2 font-normal text-muted-foreground num">
-                          {groupRows.length} · {formatMoney(sumMinor(groupRows.map((r) => r.amountMinor)))}
+                          {groupRows.length} ·{" "}
+                          {formatMoney(
+                            sumMinor(groupRows.map((r) => r.amountMinor)),
+                          )}
                         </span>
                       </td>
                     </tr>
@@ -304,16 +510,23 @@ export function ExpensesTable({
                     onDoubleClick={() => openEditExpense(row.original)}
                     className={cn(
                       "h-11 cursor-default border-b last:border-b-0 hover:bg-muted",
-                      row.getIsSelected() && "bg-brand-soft hover:bg-brand-soft",
+                      row.getIsSelected() &&
+                        "bg-brand-soft hover:bg-brand-soft",
                       i === active && "shadow-[inset_2px_0_0_var(--brand)]",
                     )}
                   >
                     {row.getVisibleCells().map((cell) => (
                       <td
                         key={cell.id}
-                        className={cn("overflow-hidden px-3 first:pl-4", cell.column.id === "amountMinor" && "pr-4 text-right")}
+                        className={cn(
+                          "overflow-hidden px-3 first:pl-4",
+                          cell.column.id === "amountMinor" && "pr-4 text-right",
+                        )}
                       >
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        {flexRender(
+                          cell.column.columnDef.cell,
+                          cell.getContext(),
+                        )}
                       </td>
                     ))}
                   </tr>
@@ -328,32 +541,66 @@ export function ExpensesTable({
         <span className="num">
           Showing {firstShown} to {lastShown} of {rows.length}
         </span>
-        <span className="hidden lg:inline">J and K to move · X to select · Enter to open · E to edit</span>
+        <span className="hidden lg:inline">
+          J and K to move · X to select · Enter to open · E to edit{hasPhoneDrafts && " · A to approve"}
+        </span>
         <div className="ml-auto flex items-center gap-2">
-          <Button variant="outline" size="sm" className="h-7" disabled={!table.getCanPreviousPage()} onClick={() => table.previousPage()}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7"
+            disabled={!table.getCanPreviousPage()}
+            onClick={() => table.previousPage()}
+          >
             <ChevronLeft className="size-3.5" /> Previous
           </Button>
-          <Button variant="outline" size="sm" className="h-7" disabled={!table.getCanNextPage()} onClick={() => table.nextPage()}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7"
+            disabled={!table.getCanNextPage()}
+            onClick={() => table.nextPage()}
+          >
             Next <ChevronRight className="size-3.5" />
           </Button>
         </div>
       </div>
 
-      <AlertDialog open={!!confirmIds} onOpenChange={(o) => !o && setConfirmIds(null)}>
+      <AlertDialog
+        open={!!confirmIds}
+        onOpenChange={(o) => !o && setConfirmIds(null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle className="text-sm font-semibold">
-              Delete {confirmRows.length === 1 ? confirmRows[0]?.number : `${confirmRows.length} expenses`}?
+              {confirmPhoneOnly
+                ? `Discard ${confirmRows.length === 1 ? `${confirmRows[0]?.vendorName} from your phone` : `${confirmRows.length} phone expenses`}?`
+                : `Delete ${confirmRows.length === 1 ? confirmRows[0]?.number : `${confirmRows.length} expenses`}?`}
             </AlertDialogTitle>
-            <AlertDialogDescription className="text-[13px]">
-              This removes <span className="font-medium text-foreground num">{formatMoney(sumMinor(confirmRows.map((r) => r.amountMinor)))}</span>
-              {confirmReceipts > 0 && (
-                <>
-                  {" "}and {confirmReceipts} attached receipt{confirmReceipts === 1 ? "" : "s"}
-                </>
-              )}
-              . You can undo for 10 seconds afterwards.
-            </AlertDialogDescription>
+            {confirmPhoneOnly ? (
+              <AlertDialogDescription className="text-[13px]">
+                <span className="font-medium text-foreground num">
+                  {formatMoney(sumMinor(confirmRows.map((r) => r.amountMinor)))}
+                </span>{" "}
+                won't be added to your expenses, and the phone will show it as
+                discarded. This can't be undone.
+              </AlertDialogDescription>
+            ) : (
+              <AlertDialogDescription className="text-[13px]">
+                This removes{" "}
+                <span className="font-medium text-foreground num">
+                  {formatMoney(sumMinor(confirmRows.map((r) => r.amountMinor)))}
+                </span>
+                {confirmReceipts > 0 && (
+                  <>
+                    {" "}
+                    and {confirmReceipts} attached receipt
+                    {confirmReceipts === 1 ? "" : "s"}
+                  </>
+                )}
+                . You can undo for 10 seconds afterwards.
+              </AlertDialogDescription>
+            )}
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
@@ -366,7 +613,7 @@ export function ExpensesTable({
                 setConfirmIds(null);
               }}
             >
-              Delete
+              {confirmPhoneOnly ? "Discard" : "Delete"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -379,7 +626,10 @@ function BulkButton({ className, ...props }: React.ComponentProps<"button">) {
   return (
     <button
       type="button"
-      className={cn("h-7 rounded-md px-2.5 text-[13px] transition-colors hover:bg-background/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-background/40", className)}
+      className={cn(
+        "h-7 rounded-md px-2.5 text-[13px] transition-colors hover:bg-background/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-background/40",
+        className,
+      )}
       {...props}
     />
   );
@@ -387,10 +637,17 @@ function BulkButton({ className, ...props }: React.ComponentProps<"button">) {
 
 export function TableSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading expenses" className="overflow-hidden rounded-xl border bg-card">
+    <div
+      aria-busy="true"
+      aria-label="Loading expenses"
+      className="overflow-hidden rounded-xl border bg-card"
+    >
       <div className="h-[38px] border-b bg-sidebar" />
       {Array.from({ length: 10 }, (_, i) => (
-        <div key={i} className="flex h-11 items-center gap-6 border-b px-4 last:border-b-0">
+        <div
+          key={i}
+          className="flex h-11 items-center gap-6 border-b px-4 last:border-b-0"
+        >
           <div className="skeleton size-4" />
           <div className="skeleton h-3 w-20" />
           <div className="skeleton h-3 w-40" />

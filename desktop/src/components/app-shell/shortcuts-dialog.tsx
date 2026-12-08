@@ -40,6 +40,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
       ["enter", "Open row"],
       ["e", "Edit row"],
       ["delete", "Delete selection"],
+      ["a", "Approve expense from phone"],
     ],
   },
   {

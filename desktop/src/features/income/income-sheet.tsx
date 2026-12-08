@@ -13,7 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatDate, toISO } from "@/lib/dates";
 import { parseMoney, toInputString } from "@/lib/money";
 import { useSaveIncome } from "@/lib/mutations";
-import { useCategories } from "@/lib/queries";
+import { useCategories, useSettings } from "@/lib/queries";
 import type { Income } from "@/lib/types";
 
 const schema = z.object({
@@ -42,6 +42,7 @@ export function IncomeSheet({ editing, sources, onClose }: { editing: Income | n
   const open = editing !== undefined;
   const { data: categories = [] } = useCategories();
   const save = useSaveIncome();
+  const { data: settings } = useSettings();
   const { register, handleSubmit, control, reset, formState } = useForm<FormValues>({ resolver: zodResolver(schema), mode: "onTouched" });
   const incomeCategories = useMemo(
     () => categories.filter((c) => c.kind === "income" && (!c.archived || c.id === editing?.categoryId)),
@@ -73,7 +74,7 @@ export function IncomeSheet({ editing, sources, onClose }: { editing: Income | n
         source: v.source.trim(),
         date: toISO(parse(v.date, "dd/MM/yyyy", new Date())),
         categoryId: v.categoryId,
-        currency: editing?.currency ?? "LKR",
+        currency: editing?.currency ?? settings?.currency ?? "LKR",
         note: v.note.trim() || undefined,
       },
     });
@@ -99,7 +100,7 @@ export function IncomeSheet({ editing, sources, onClose }: { editing: Income | n
         >
           <Field label="Amount" htmlFor="income-amount" error={err.amount?.message}>
             <div className="flex items-center gap-2">
-              <span className="text-[13px] text-muted-foreground">LKR</span>
+              <span className="text-[13px] text-muted-foreground">{editing?.currency ?? settings?.currency ?? "LKR"}</span>
               <Input
                 id="income-amount"
                 inputMode="decimal"

@@ -24,8 +24,8 @@ import { api, isApiError } from "@/lib/api";
 import { formatDate, toISO } from "@/lib/dates";
 import { useInvalidateExpenses } from "@/lib/mutations";
 import { formatAmount, formatMoney, formatQty, lineTotal, parseMoney, parseQty, toInputString } from "@/lib/money";
-import { useCategories, useVendors } from "@/lib/queries";
-import { checkTotals, confidenceOf, isUncertain } from "@/lib/receipt";
+import { useCategories, useSettings, useVendors } from "@/lib/queries";
+import { checkTotals, confidenceOf, formatRate, isUncertain, vatOn } from "@/lib/receipt";
 import { PAYMENT_METHODS, type Confidence, type CurrencyCode, type ExtractedField, type ReceiptApproval, type ReceiptItem, type ReceiptReview } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -89,7 +89,8 @@ export function ReviewForm({ review, onHighlight }: { review: ReceiptReview; onH
   const [busy, setBusy] = useState<null | "approve" | "draft" | "reject" | "reprocess">(null);
   const bodyRef = useRef<HTMLFormElement>(null);
 
-  const { control, register, handleSubmit, reset, formState } = useForm<FormValues>({ defaultValues: toForm(review) });
+  const { control, register, handleSubmit, reset, formState, setValue } = useForm<FormValues>({ defaultValues: toForm(review) });
+  const { data: settings } = useSettings();
   const items = useFieldArray({ control, name: "items" });
   const dirty = formState.dirtyFields;
 
@@ -254,6 +255,20 @@ export function ReviewForm({ review, onHighlight }: { review: ReceiptReview; onH
     ? `Matches a saved vendor · ${review.vendorMatch.receiptCount} earlier receipt${review.vendorMatch.receiptCount === 1 ? "" : "s"}`
     : "New vendor · will be added when you approve";
   const missingVat = !review.fields.vat.value && !dirty.vat;
+  // With a VAT rate in Settings, offer VAT on top of the subtotal when the receipt doesn't show it.
+  const vatRate = settings?.vatRateBp ?? null;
+  const suggestedVat = vatRate ? vatOn(totals.subtotal - totals.discount, vatRate) : 0;
+  const vatHint =
+    vatRate && suggestedVat > 0 ? (
+      <>
+        Not found on receipt ·{" "}
+        <button type="button" className="text-brand hover:underline" onClick={() => setValue("vat", toInputString(suggestedVat), { shouldDirty: true })}>
+          Add {formatRate(vatRate)}: {formatAmount(suggestedVat)}
+        </button>
+      </>
+    ) : (
+      "Not found on receipt"
+    );
   const overallPct = Math.round(review.overallScore * 100);
   const currency = (watched.currency as CurrencyCode) ?? "LKR";
 
@@ -412,7 +427,7 @@ export function ReviewForm({ review, onHighlight }: { review: ReceiptReview; onH
             />
           </ReviewField>
 
-          <ReviewField name="vat" label="VAT" level={levelOf("vat")} edited={!!dirty.vat} hint={missingVat ? "Not found on receipt" : undefined}>
+          <ReviewField name="vat" label="VAT" level={levelOf("vat")} edited={!!dirty.vat} hint={missingVat ? vatHint : undefined}>
             <TextInput {...register("vat")} {...focusProps("vat")} inputMode="decimal" placeholder="0.00" uncertain={uncertain("vat")} className="text-right num" />
           </ReviewField>
         </div>
@@ -575,7 +590,7 @@ function ReviewField({
   label: string;
   level: Confidence;
   edited: boolean;
-  hint?: string;
+  hint?: ReactNode;
   hintMuted?: boolean;
   children: ReactNode;
 }) {

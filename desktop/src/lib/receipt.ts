@@ -29,3 +29,12 @@ export function checkTotals(items: ReceiptItem[], subtotal: Minor, discount: Min
     totalDiff: expected - total,
   };
 }
+
+/** VAT added on top of `baseMinor` at a rate in basis points (1800 = 18%), rounded to the cent. */
+export function vatOn(baseMinor: Minor, rateBp: number): Minor {
+  if (baseMinor <= 0 || rateBp <= 0) return 0;
+  return Math.round((baseMinor * rateBp) / 10_000);
+}
+
+/** "18%" or "7.5%" from basis points. */
+export const formatRate = (bp: number) => `${Number((bp / 100).toFixed(2))}%`;

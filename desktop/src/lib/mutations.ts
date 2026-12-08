@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { api, isApiError } from "./api";
 import { isMobileQuickId } from "./mobile-inbox";
 import { formatMoney, sumMinor } from "./money";
-import type { Category, CategoryInput, Expense, ExpenseInput, Income, IncomeInput, Vendor } from "./types";
+import type { AppSettings, Category, CategoryInput, Expense, ExpenseInput, Income, IncomeInput, Vendor } from "./types";
 
 /** Invalidate everything derived from expenses. */
 export function useInvalidateExpenses() {
@@ -236,5 +236,14 @@ export function useDeleteBudget() {
       toast(`Removed the ${label} budget`);
     },
     onError: errorToast("Couldn't remove the budget."),
+  });
+}
+
+export function useSaveSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: Partial<AppSettings>) => api.setSettings(patch),
+    onSuccess: (s) => qc.setQueryData(["settings"], s),
+    onError: errorToast("Couldn't save the setting."),
   });
 }

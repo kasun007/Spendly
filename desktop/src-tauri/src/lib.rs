@@ -123,6 +123,30 @@ fn ledger_next_number(l: LedgerState<'_>, floor: i64) -> Result<i64, String> {
     l.next_number(floor).map_err(|e| e.to_string())
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LedgerSnapshot {
+    records: std::collections::BTreeMap<String, Vec<serde_json::Value>>,
+    next_number: i64,
+}
+
+#[tauri::command]
+fn ledger_snapshot(l: LedgerState<'_>) -> Result<LedgerSnapshot, String> {
+    let (records, next_number) = l.snapshot()?;
+    Ok(LedgerSnapshot { records, next_number })
+}
+
+#[tauri::command]
+fn ledger_restore(l: LedgerState<'_>, snapshot: LedgerSnapshot) -> Result<usize, String> {
+    l.restore(&snapshot.records, snapshot.next_number)
+}
+
+/// Where Spendly keeps its data on this computer.
+#[tauri::command]
+fn data_folder(app: tauri::AppHandle) -> Result<String, String> {
+    app.path().app_data_dir().map(|p| p.to_string_lossy().into_owned()).map_err(|e| e.to_string())
+}
+
 /* ---------- Exports ---------- */
 
 /// Save an export (CSV, PDF) into the user's Downloads folder without overwriting anything.
@@ -204,6 +228,9 @@ pub fn run() {
             ledger_next_number,
             save_export,
             reveal_export,
+            ledger_snapshot,
+            ledger_restore,
+            data_folder,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Spendly");

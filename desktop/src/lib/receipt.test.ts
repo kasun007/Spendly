@@ -2,7 +2,7 @@ import vendorsJson from "@shared/data/vendors.json";
 import { describe, expect, it } from "vitest";
 import { buildReceipts } from "./mock/receipts";
 import { VENDORS } from "./mock/seed";
-import { checkTotals, confidenceOf } from "./receipt";
+import { checkTotals, confidenceOf, formatRate, vatOn } from "./receipt";
 
 describe("receipt helpers", () => {
   it("buckets confidence", () => {
@@ -30,5 +30,15 @@ describe("receipt helpers", () => {
 describe("shared seed data", () => {
   it("desktop sample vendors match shared/data/vendors.json", () => {
     expect(VENDORS.map((v) => v.id).sort()).toEqual(vendorsJson.map((v) => v.id).sort());
+  });
+});
+
+describe("VAT suggestion", () => {
+  it("adds VAT on top of the base at a rate in basis points", () => {
+    expect(vatOn(1_000_000, 1800)).toBe(180_000);
+    expect(vatOn(33_333, 1800)).toBe(6_000); // 59.9994 → 60.00
+    expect(vatOn(0, 1800)).toBe(0);
+    expect(formatRate(1800)).toBe("18%");
+    expect(formatRate(750)).toBe("7.5%");
   });
 });

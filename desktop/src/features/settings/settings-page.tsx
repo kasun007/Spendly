@@ -1,8 +1,33 @@
-import { Monitor, Moon, Sun } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { invoke } from "@tauri-apps/api/core";
+import { CheckCircle2, CircleAlert, FolderOpen, Monitor, Moon, Sun, Upload, Download } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Kbd, PageTitle, Panel } from "@/components/common";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useTheme } from "@/hooks/use-theme";
+import { api } from "@/lib/api";
+import { type BackupFile, createBackup, describeBackup, parseBackup, restoreBackup } from "@/lib/backup";
+import { formatDate } from "@/lib/dates";
+import { isTauri, mobile } from "@/lib/mobile";
+import { useSaveSettings } from "@/lib/mutations";
 import { useSettings } from "@/lib/queries";
-import type { ThemePreference } from "@/lib/types";
+import { formatRate } from "@/lib/receipt";
+import { saveFile } from "@/lib/save-file";
+import type { CurrencyCode, ThemePreference } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const THEMES: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
@@ -10,14 +35,42 @@ const THEMES: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
   { value: "dark", label: "Dark", icon: Moon },
   { value: "system", label: "System", icon: Monitor },
 ];
+const CURRENCIES: { code: CurrencyCode; name: string }[] = [
+  { code: "LKR", name: "Sri Lankan rupee" },
+  { code: "USD", name: "US dollar" },
+  { code: "EUR", name: "Euro" },
+  { code: "GBP", name: "British pound" },
+  { code: "INR", name: "Indian rupee" },
+];
 
 export function SettingsPage() {
   const { preference, setPreference } = useTheme();
   const { data: settings } = useSettings();
+  const save = useSaveSettings();
+  const desktop = isTauri();
+
+  useEffect(() => {
+    document.title = "Settings · Spendly";
+    return () => {
+      document.title = "Spendly";
+    };
+  }, []);
 
   return (
     <div className="mx-auto flex max-w-[860px] flex-col gap-5 px-7 pt-6 pb-10">
-      <PageTitle title="Settings" summary="Stored locally in app_settings." />
+      <PageTitle title="Settings" summary="Saved on this computer." />
+
+      <Panel title="Profile">
+        <SettingRow label="Your name" htmlFor="user-name" hint="Used in the dashboard greeting.">
+          <SavedInput
+            id="user-name"
+            value={settings?.userName ?? ""}
+            maxLength={60}
+            onSave={(v) => save.mutate({ userName: v.trim() })}
+            className="w-[260px]"
+          />
+        </SettingRow>
+      </Panel>
 
       <Panel title="Appearance" action={<Kbd keys="mod+shift+l" />}>
         <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-3">
@@ -40,16 +93,257 @@ export function SettingsPage() {
       </Panel>
 
       <Panel title="Money and locale">
-        <dl className="grid grid-cols-[180px_1fr] gap-y-2.5 text-[13px]">
-          <dt className="text-muted-foreground">Default currency</dt>
-          <dd className="font-medium">{settings?.currency ?? "LKR"}</dd>
-          <dt className="text-muted-foreground">Date format</dt>
-          <dd className="num">DD/MM/YYYY · 24-hour time</dd>
-          <dt className="text-muted-foreground">VAT rate</dt>
-          <dd className="text-warning">Not set · used when a receipt has no VAT line</dd>
-        </dl>
-        <p className="mt-4 text-xs text-muted-foreground">Editing currency, VAT, OCR languages and AI assist arrives in M2 with the local database.</p>
+        <div className="flex flex-col gap-4">
+          <SettingRow label="Default currency" htmlFor="currency" hint="For new expenses and income. Existing records keep their currency.">
+            <Select value={settings?.currency ?? "LKR"} onValueChange={(v) => save.mutate({ currency: v as CurrencyCode })}>
+              <SelectTrigger id="currency" className="h-[34px] w-[260px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {CURRENCIES.map((c) => (
+                  <SelectItem key={c.code} value={c.code}>
+                    <span className="font-medium">{c.code}</span> <span className="text-muted-foreground">{c.name}</span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </SettingRow>
+          <SettingRow
+            label="VAT rate"
+            htmlFor="vat-rate"
+            hint={settings?.vatRateBp ? `Receipts without a VAT line offer to add ${formatRate(settings.vatRateBp)} in review.` : "Set it to get a VAT suggestion when a receipt doesn't show VAT."}
+          >
+            <VatInput value={settings?.vatRateBp ?? null} onSave={(bp) => save.mutate({ vatRateBp: bp })} />
+          </SettingRow>
+          <SettingRow label="Dates and times">
+            <span className="text-[13px] num">DD/MM/YYYY · 24-hour</span>
+          </SettingRow>
+        </div>
       </Panel>
+
+      <Panel title="Receipt scanning">
+        <OcrStatus desktop={desktop} />
+      </Panel>
+
+      <Panel title="Your data">
+        {desktop ? <DataSection /> : <p className="text-[13px] text-muted-foreground">Backup, restore and the data folder are available in the desktop app.</p>}
+      </Panel>
+    </div>
+  );
+}
+
+function SettingRow({ label, htmlFor, hint, children }: { label: string; htmlFor?: string; hint?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[200px_1fr] items-start gap-4">
+      <div className="pt-1.5">
+        <Label htmlFor={htmlFor} className="text-[13px] font-normal">
+          {label}
+        </Label>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        {children}
+        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** Saves on blur or Enter; Escape restores the saved value. */
+function SavedInput({ value, onSave, ...props }: { value: string; onSave: (v: string) => void } & Omit<React.ComponentProps<typeof Input>, "value" | "onChange">) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const commit = () => draft !== value && onSave(draft);
+  return (
+    <Input
+      {...props}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+        if (e.key === "Escape") setDraft(value);
+      }}
+      className={cn("h-[34px]", props.className)}
+    />
+  );
+}
+
+function VatInput({ value, onSave }: { value: number | null; onSave: (bp: number | null) => void }) {
+  const shown = value === null ? "" : String(Number((value / 100).toFixed(2)));
+  const [draft, setDraft] = useState(shown);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => setDraft(shown), [shown]);
+  const commit = () => {
+    const t = draft.trim();
+    if (t === shown) return;
+    if (t === "") {
+      setError(null);
+      onSave(null);
+      return;
+    }
+    if (!/^\d{1,3}(\.\d{1,2})?$/.test(t) || Number(t) > 100) {
+      setError("Enter a percentage from 0 to 100, with up to 2 decimals.");
+      return;
+    }
+    setError(null);
+    onSave(Math.round(Number(t) * 100));
+  };
+  return (
+    <>
+      <div className="flex items-center gap-2">
+        <Input
+          id="vat-rate"
+          inputMode="decimal"
+          placeholder="Not set"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+          className="h-[34px] w-[120px] text-right num"
+          aria-invalid={!!error}
+        />
+        <span className="text-[13px] text-muted-foreground">%</span>
+      </div>
+      {error && (
+        <p role="alert" className="text-[11px] text-destructive">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
+function OcrStatus({ desktop }: { desktop: boolean }) {
+  const { data, isPending } = useQuery({ queryKey: ["mobile", "info"], queryFn: mobile.info, enabled: desktop });
+  if (!desktop) return <p className="text-[13px] text-muted-foreground">Text recognition runs in the desktop app.</p>;
+  if (isPending) return <div className="skeleton h-4 w-64" />;
+  const on = !!data?.ocrAvailable;
+  return (
+    <div className="flex flex-col gap-3 text-[13px]">
+      <div className="flex items-center gap-2">
+        {on ? <CheckCircle2 className="size-4 text-success" aria-hidden /> : <CircleAlert className="size-4 text-warning" aria-hidden />}
+        <span className="font-medium">{on ? "Text recognition is installed" : "Text recognition isn't installed"}</span>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {on
+          ? "Receipts are read in English. Shop name, date, time, receipt number, payment method, totals and line items are filled in for you to check."
+          : "Receipts still upload, but you'll type the details yourself. On a Mac, install it with: brew install tesseract, then restart Spendly."}
+      </p>
+      <p className="text-xs text-muted-foreground">Nothing is sent to online services: receipts are read on this computer.</p>
+    </div>
+  );
+}
+
+function DataSection() {
+  const { data: settings } = useSettings();
+  const { data: folder } = useQuery({ queryKey: ["data-folder"], queryFn: () => invoke<string>("data_folder"), staleTime: Infinity });
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [pending, setPending] = useState<BackupFile | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const backup = async () => {
+    if (!settings) return;
+    setBusy(true);
+    try {
+      const b = await createBackup(settings);
+      await saveFile(`spendly-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(b, null, 2), "application/json", describeBackup(b));
+    } catch (e) {
+      toast.error("Couldn't create the backup.", { description: String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > 50 * 1024 * 1024) {
+      toast.error("That file is too large to be a Spendly backup.");
+      return;
+    }
+    const r = parseBackup(await file.text());
+    if (!r.ok) toast.error(r.error);
+    else setPending(r.backup);
+    if (fileRef.current) fileRef.current.value = "";
+  };
+
+  const restore = async () => {
+    if (!pending) return;
+    setBusy(true);
+    try {
+      await restoreBackup(pending);
+      await api.setSettings(pending.settings);
+      localStorage.setItem("spendly.theme", pending.settings.theme);
+      toast("Backup restored. Reloading…");
+      setTimeout(() => window.location.reload(), 600);
+    } catch (e) {
+      toast.error("Couldn't restore the backup. Nothing was changed.", { description: String(e) });
+      setBusy(false);
+      setPending(null);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="grid grid-cols-[200px_1fr] items-start gap-4">
+        <span className="pt-1 text-[13px]">Data folder</span>
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <code className="truncate rounded-md bg-muted px-2 py-1 text-xs" title={folder}>
+            {folder ?? "…"}
+          </code>
+          <div>
+            <Button variant="outline" size="sm" className="h-7" disabled={!folder} onClick={() => void invoke("reveal_export", { path: folder })}>
+              <FolderOpen className="size-3.5" aria-hidden />
+              Show in folder
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-[200px_1fr] items-start gap-4">
+        <span className="pt-1 text-[13px]">Backup</span>
+        <div className="flex flex-col gap-2">
+          <div className="flex gap-2">
+            <Button variant="outline" disabled={busy} onClick={() => void backup()}>
+              <Download className="size-4" aria-hidden />
+              Save a backup
+            </Button>
+            <Button variant="outline" disabled={busy} onClick={() => fileRef.current?.click()}>
+              <Upload className="size-4" aria-hidden />
+              Restore from backup…
+            </Button>
+            <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => void pick(e.target.files?.[0])} />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Saves everything you've entered or changed (expenses, income, categories, vendors, budgets and settings) to your Downloads folder. Paired phones aren't
+            included; pair them again after restoring on another computer.
+          </p>
+        </div>
+      </div>
+
+      <AlertDialog open={!!pending} onOpenChange={(o) => !o && !busy && setPending(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-sm font-semibold">Restore this backup?</AlertDialogTitle>
+            <AlertDialogDescription className="text-[13px]">
+              From {pending?.createdAt ? formatDate(pending.createdAt.slice(0, 10)) : "an unknown date"}: {pending ? describeBackup(pending) : ""}. It replaces everything
+              you've entered on this computer, and the app reloads. Save a backup of the current data first if you might need it.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={busy}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={(e) => {
+                e.preventDefault();
+                void restore();
+              }}
+            >
+              Replace and restore
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

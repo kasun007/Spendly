@@ -15,7 +15,7 @@ import { formatDate, toISO } from "@/lib/dates";
 import { parseMoney, toInputString } from "@/lib/money";
 import { isMobileQuickId } from "@/lib/mobile-inbox";
 import { useDeleteExpenses, useSaveExpense } from "@/lib/mutations";
-import { useCategories, useVendors } from "@/lib/queries";
+import { useCategories, useSettings, useVendors } from "@/lib/queries";
 import { PAYMENT_METHODS, type ExpenseStatus, type PaymentMethod } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -50,6 +50,7 @@ export function ExpenseSheet() {
   const { data: categories = [] } = useCategories();
   const { data: vendors = [] } = useVendors();
   const save = useSaveExpense();
+  const { data: settings } = useSettings();
   const discard = useDeleteExpenses();
   const fromPhone = !!editing && isMobileQuickId(editing.id) && editing.status === "draft";
 
@@ -97,7 +98,7 @@ export function ExpenseSheet() {
         categoryId: v.categoryId,
         paymentMethod: v.paymentMethod,
         status,
-        currency: editing?.currency ?? "LKR",
+        currency: editing?.currency ?? settings?.currency ?? "LKR",
         note: v.note || undefined,
         receiptId: editing?.receiptId,
         recurring: editing?.recurring,
@@ -136,7 +137,7 @@ export function ExpenseSheet() {
         >
           <Field label="Amount" htmlFor="amount" error={err.amount?.message}>
             <div className="flex items-center gap-2">
-              <span className="text-[13px] text-muted-foreground">LKR</span>
+              <span className="text-[13px] text-muted-foreground">{editing?.currency ?? settings?.currency ?? "LKR"}</span>
               <Input
                 id="amount"
                 inputMode="decimal"

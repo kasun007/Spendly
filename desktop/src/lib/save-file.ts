@@ -8,7 +8,9 @@ import { isTauri } from "./mobile";
  * normal download.
  */
 export async function saveFile(fileName: string, data: string | Uint8Array, mime: string, summary?: string): Promise<void> {
-  const bytes = typeof data === "string" ? new TextEncoder().encode(data.startsWith("﻿") ? data : `﻿${data}`) : data;
+  // Excel needs a byte-order mark to read UTF-8 CSV; nothing else should get one.
+  const bom = mime.startsWith("text/csv") && typeof data === "string" && !data.startsWith("\uFEFF") ? "\uFEFF" : "";
+  const bytes = typeof data === "string" ? new TextEncoder().encode(bom + data) : data;
   if (!isTauri()) {
     const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }));
     const a = document.createElement("a");

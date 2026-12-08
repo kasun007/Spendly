@@ -1,5 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import { View } from "react-native";
+import { Logo } from "../components/BrandSplash";
 import { Button, Card, ConnectionPill, Notice, Row, Screen, T } from "../components/ui";
 import { timeAgo } from "../lib/core";
 import { useConnection } from "../lib/connection";
@@ -18,9 +19,13 @@ export function ConnectionScreen({ navigation }: RootScreen<"Connection">) {
   return (
     <Screen>
       <View style={{ alignItems: "center", gap: space.md, paddingTop: space.xl }}>
-        <View style={{ width: 72, height: 72, borderRadius: 18, backgroundColor: c.brandSoft, alignItems: "center", justifyContent: "center" }}>
-          <Feather name={paired ? "monitor" : "smartphone"} size={32} color={c.brand} />
-        </View>
+        {paired ? (
+          <View style={{ width: 72, height: 72, borderRadius: 18, backgroundColor: c.brandSoft, alignItems: "center", justifyContent: "center" }}>
+            <Feather name="monitor" size={32} color={c.brand} />
+          </View>
+        ) : (
+          <Logo width={200} />
+        )}
         <T size={24} weight="600" style={{ textAlign: "center" }}>
           {paired ? conn.connection!.desktopName : "Connect to your desktop"}
         </T>

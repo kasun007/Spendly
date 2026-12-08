@@ -53,10 +53,10 @@ export function QuickExpenseScreen({ navigation }: RootScreen<"QuickExpense">) {
     });
     setSaving(false);
     Alert.alert(
-      "Sent to your desktop",
+      conn.phase === "online" ? "Sent for approval" : "Saved on this phone",
       conn.phase === "online"
-        ? `${formatMoney(amountMinor!)} at ${vendor.trim()} is waiting as a draft in Expenses › Drafts.`
-        : "Your desktop isn't reachable, so it's saved here and will be sent automatically.",
+        ? `${formatMoney(amountMinor!)} at ${vendor.trim()} is waiting for your approval in Expenses › Drafts on the desktop.`
+        : `${formatMoney(amountMinor!)} at ${vendor.trim()} will be sent to your desktop automatically when it's reachable. Track it in History.`,
     );
     navigation.goBack();
   };
@@ -65,7 +65,11 @@ export function QuickExpenseScreen({ navigation }: RootScreen<"QuickExpense">) {
     <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.surface }}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg }} keyboardShouldPersistTaps="handled">
-          <Notice tone="info">Quick expenses arrive on your desktop as drafts. Nothing is final until you save it there.</Notice>
+          <Notice tone="info">
+            {conn.phase === "online"
+              ? "This goes to your desktop for approval. It appears in your expenses once you approve it there."
+              : "Your desktop isn’t reachable right now. The expense is kept on this phone and sent automatically when it is, then you approve it on the desktop."}
+          </Notice>
 
           <Field
             label="Amount (LKR)"
@@ -122,7 +126,7 @@ export function QuickExpenseScreen({ navigation }: RootScreen<"QuickExpense">) {
           <Field label="Date" value={date} onChangeText={setDate} placeholder="DD/MM/YYYY" keyboardType="numbers-and-punctuation" error={touched ? errors.date : null} />
           <Field label="Note (optional)" value={note} onChangeText={setNote} multiline maxLength={500} />
 
-          <Button title="Send as draft" icon="send" kind="brand" loading={saving} onPress={() => void submit()} />
+          <Button title={conn.phase === "online" ? "Send for approval" : "Save and send later"} icon="send" kind="brand" loading={saving} onPress={() => void submit()} />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

@@ -48,13 +48,13 @@ export function HomeScreen({ navigation }: TabScreen<"Home">) {
         </T>
       </Pressable>
 
-      <Card onPress={() => navigation.navigate("QuickExpense")} accessibilityLabel="Add a quick expense">
+      <Card onPress={() => navigation.navigate("QuickExpense")} accessibilityLabel="Add an expense">
         <Row>
           <Feather name="plus-circle" size={20} color={c.text} />
           <View style={{ flex: 1 }}>
-            <T weight="600">Quick expense</T>
+            <T weight="600">Add expense</T>
             <T size={13} color="textMuted">
-              No receipt? Enter the amount and it’s sent as a draft.
+              No receipt? Type it in. It’s sent to your desktop for approval, even if you’re offline now.
             </T>
           </View>
           <Feather name="chevron-right" size={18} color={c.textMuted} />

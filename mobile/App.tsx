@@ -3,8 +3,10 @@ import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { DarkTheme, DefaultTheme, NavigationContainer, type Theme } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { StatusBar } from "expo-status-bar";
-import { ActivityIndicator, View } from "react-native";
+import { useCallback, useState } from "react";
+import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { BrandSplash, Logo } from "./src/components/BrandSplash";
 import { ConnectionProvider, useConnection } from "./src/lib/connection";
 import { QueueProvider, useQueue } from "./src/lib/queue";
 import { isDarkScheme, useColors } from "./src/lib/theme";
@@ -42,7 +44,7 @@ function Tabs() {
         },
       })}
     >
-      <Tab.Screen name="Home" component={HomeScreen} options={{ title: "Spendly" }} />
+      <Tab.Screen name="Home" component={HomeScreen} options={{ title: "Spendly", headerTitle: () => <Logo width={112} /> }} />
       <Tab.Screen name="Queue" component={UploadQueueScreen} options={{ title: "Upload queue", tabBarLabel: "Queue", tabBarBadge: open || undefined }} />
       <Tab.Screen name="History" component={HistoryScreen} />
       <Tab.Screen name="Settings" component={SettingsScreen} />
@@ -54,11 +56,7 @@ function Root() {
   const c = useColors();
   const { phase } = useConnection();
   if (phase === "loading") {
-    return (
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: c.surface }}>
-        <ActivityIndicator />
-      </View>
-    );
+    return <View style={{ flex: 1, backgroundColor: c.surface }} />; // covered by the splash
   }
   const paired = phase !== "unpaired" && phase !== "revoked";
   const base: Theme = isDarkScheme(c) ? DarkTheme : DefaultTheme;
@@ -76,9 +74,22 @@ function Root() {
         <Stack.Screen name="Camera" component={CameraScreen} options={{ title: "", headerTransparent: true, headerTintColor: "#fff" }} />
         <Stack.Screen name="Preview" component={PreviewScreen} options={{ title: "Crop and send" }} />
         <Stack.Screen name="ProcessingStatus" component={ProcessingStatusScreen} options={{ title: "Status" }} />
-        <Stack.Screen name="QuickExpense" component={QuickExpenseScreen} options={{ title: "Quick expense", presentation: "modal" }} />
+        <Stack.Screen name="QuickExpense" component={QuickExpenseScreen} options={{ title: "Add expense", presentation: "modal" }} />
       </Stack.Navigator>
     </NavigationContainer>
+  );
+}
+
+/** The app with the brand splash on top until saved pairing and queue state have loaded. */
+function WithSplash() {
+  const { phase } = useConnection();
+  const [splashDone, setSplashDone] = useState(false);
+  const onDone = useCallback(() => setSplashDone(true), []);
+  return (
+    <View style={{ flex: 1 }}>
+      <Root />
+      {!splashDone && <BrandSplash ready={phase !== "loading"} onDone={onDone} />}
+    </View>
   );
 }
 
@@ -88,7 +99,7 @@ export default function App() {
       <ConnectionProvider>
         <QueueProvider>
           <StatusBar style="auto" />
-          <Root />
+          <WithSplash />
         </QueueProvider>
       </ConnectionProvider>
     </SafeAreaProvider>

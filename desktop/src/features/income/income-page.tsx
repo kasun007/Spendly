@@ -62,6 +62,20 @@ export function IncomePage() {
     setPage(0);
     setSelected(new Set());
   }, [query]);
+  // ?new=1 (from the command palette) opens the New income sheet once.
+  useEffect(() => {
+    if (params.get("new") !== "1") return;
+    setEditing(null);
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p);
+        next.delete("new");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [params, setParams]);
+
   useEffect(() => {
     document.title = "Income · Spendly";
     return () => {

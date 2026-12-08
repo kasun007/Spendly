@@ -47,6 +47,10 @@
   --chart-3: #8fa3e6;
   --chart-4: #5e5e68;
   --chart-5: #a1520a;
+  /* Reports: expenses vs income. Validated pair (dataviz validate_palette.js, light on #fff):
+     CVD ΔE 27.2, normal-vision ΔE 29.7; aqua is 2.8:1, so the chart always ships a legend + table view. */
+  --viz-expense: #3a5ccc;
+  --viz-income: #1baf7a;
 
   /* sidebar */
   --sidebar: #f7f7f8;
@@ -93,6 +97,9 @@
   --chart-3: #4c5f9e;
   --chart-4: #a3a3ad;
   --chart-5: #f0a458;
+  /* Dark steps of the same hues, validated on #17171a: all checks pass. */
+  --viz-expense: #6f8cf5;
+  --viz-income: #199e70;
 
   --sidebar: #141417;
   --sidebar-foreground: #a3a3ad;
@@ -143,6 +150,8 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-viz-expense: var(--viz-expense);
+  --color-viz-income: var(--viz-income);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);

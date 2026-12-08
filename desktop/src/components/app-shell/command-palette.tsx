@@ -13,7 +13,6 @@ import { formatShortDate } from "@/lib/dates";
 import { filtersToSearch, parseFilterQuery } from "@/lib/filter-query";
 import { formatMoney } from "@/lib/money";
 import { useCategories, useExpenses } from "@/lib/queries";
-import { toast } from "sonner";
 
 const FILTER_VALUE = "__palette-filter__";
 
@@ -107,7 +106,7 @@ export function CommandPalette() {
                 icon={HandCoins}
                 label="Record income"
                 keys="i"
-                onSelect={() => run(() => toast("Income entry arrives in milestone M2."))}
+                onSelect={() => run(() => navigate("/income?new=1"))}
               />
               <PaletteItem icon={Moon} label="Toggle theme" keys="mod+shift+l" onSelect={() => run(toggle)} />
               <PaletteItem icon={Keyboard} label="Keyboard shortcuts" keys="?" onSelect={() => run(() => setShortcutsOpen(true))} />

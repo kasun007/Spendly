@@ -1,5 +1,4 @@
 import { Outlet, useNavigate } from "react-router";
-import { toast } from "sonner";
 import { NAV } from "@/app/nav";
 import { useUi } from "@/app/ui-state";
 import { useHotkey } from "@/hooks/use-hotkeys";
@@ -42,7 +41,7 @@ function GlobalHotkeys() {
   useHotkey("?", () => setShortcutsOpen(true));
   useHotkey("n", openNewExpense);
   useHotkey("s", () => navigate("/scanner"));
-  useHotkey("i", () => toast("Income entry arrives in milestone M2."));
+  useHotkey("i", () => navigate("/income?new=1"));
 
   return (
     <>

@@ -1,4 +1,4 @@
-import { ChartColumn, ScanText } from "lucide-react";
+import { ScanText } from "lucide-react";
 import { createHashRouter } from "react-router";
 import { AppShell } from "@/components/app-shell/app-shell";
 import { BudgetsPage } from "@/features/budgets/budgets-page";
@@ -8,6 +8,7 @@ import { ExpensesPage } from "@/features/expenses/expenses-page";
 import { IncomePage } from "@/features/income/income-page";
 import { MobilePage } from "@/features/mobile/mobile-page";
 import { PlaceholderPage } from "@/features/placeholder/placeholder-page";
+import { ReportsPage } from "@/features/reports/reports-page";
 import { ReviewPage } from "@/features/scanner/review-page";
 import { ScannerPage } from "@/features/scanner/scanner-page";
 import { SettingsPage } from "@/features/settings/settings-page";
@@ -38,10 +39,7 @@ export const router = createHashRouter([
       { path: "budgets", element: <BudgetsPage /> },
       { path: "vendors", element: <VendorsPage /> },
       { path: "categories", element: <CategoriesPage /> },
-      {
-        path: "reports",
-        element: <PlaceholderPage title="Reports" icon={ChartColumn} milestone="M4" body="Trends by month, category and vendor, with CSV and PDF export." />,
-      },
+      { path: "reports", element: <ReportsPage /> },
       { path: "mobile", element: <MobilePage /> },
       { path: "settings", element: <SettingsPage /> },
       {

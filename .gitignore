@@ -40,3 +40,4 @@ mobile/android/
 *.key
 *.mobileprovision
 mobile/dist/
+*.tsbuildinfo

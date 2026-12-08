@@ -49,7 +49,9 @@ import {
 import { useHotkey } from "@/hooks/use-hotkeys";
 import { formatDate } from "@/lib/dates";
 import { formatMoney, sumMinor } from "@/lib/money";
+import { isTauri } from "@/lib/mobile";
 import { isMobileQuickId } from "@/lib/mobile-inbox";
+import { PhotoButton } from "@/features/mobile/photo-button";
 import {
   useApprovePhoneDraft,
   useBulkUpdate,
@@ -206,13 +208,14 @@ export function ExpensesTable({
         header: () => <Paperclip className="size-3.5" aria-label="Receipt" />,
         size: 36,
         enableSorting: false,
-        cell: (c) =>
-          c.getValue() ? (
-            <Paperclip
-              className="size-3.5 text-muted-foreground"
-              aria-label="Has receipt"
-            />
-          ) : null,
+        cell: (c) => {
+          const id = c.getValue();
+          if (!id) return null;
+          // Photos from the phone can be opened right here.
+          if (id.startsWith("mobile:") && isTauri())
+            return <PhotoButton receiptId={id.slice("mobile:".length)} label={`${c.row.original.vendorName} · ${c.row.original.number}`} />;
+          return <Paperclip className="size-3.5 text-muted-foreground" aria-label="Has receipt" />;
+        },
       }),
       col.accessor("amountMinor", {
         header: "Amount",

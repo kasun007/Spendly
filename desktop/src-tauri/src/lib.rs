@@ -101,6 +101,11 @@ fn mobile_set_reference(c: Ctl<'_>, categories: Vec<mobile::types::Category>, ve
 }
 
 #[tauri::command]
+fn mobile_resolve_income(c: Ctl<'_>, id: String, accepted: bool) -> Result<(), String> {
+    c.resolve_income(&id, accepted)
+}
+
+#[tauri::command]
 fn mobile_projects(c: Ctl<'_>) -> Result<Vec<mobile::ProjectDetail>, String> {
     c.projects()
 }
@@ -237,6 +242,7 @@ pub fn run() {
             mobile_resolve_quick,
             mobile_projects,
             mobile_set_reference,
+            mobile_resolve_income,
             ledger_list,
             ledger_put,
             ledger_delete,

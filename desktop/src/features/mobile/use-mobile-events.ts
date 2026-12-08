@@ -52,6 +52,15 @@ export function useMobileEvents() {
               });
             }
             break;
+          case "income":
+            void qc.invalidateQueries({ queryKey: ["income"] });
+            if (payload.income.status === "draft") {
+              toast("Income from your phone", {
+                description: `${payload.income.source} · ${formatMoney(payload.income.amountMinor, "LKR")}. Approve it in Income.`,
+                action: { label: "Open", onClick: () => (window.location.hash = "#/income") },
+              });
+            }
+            break;
           case "project":
             void qc.invalidateQueries({ queryKey: ["expenses"] });
             toast(`Project from your phone: ${payload.project.name}`, {

@@ -5,6 +5,7 @@ import type {
   PairingQr,
   Project,
   QuickExpense,
+  QuickIncome,
   ReceiptSummary,
 } from "@shared/src/mobile-api";
 
@@ -20,6 +21,7 @@ export type InboxReceipt = ReceiptSummary & { deviceName: string; ocrText: strin
 export interface Inbox {
   receipts: InboxReceipt[];
   quickExpenses: QuickExpense[];
+  incomeDrafts: QuickIncome[];
   /** Projects with expenses waiting for approval. */
   projects: Project[];
 }
@@ -35,6 +37,7 @@ export type MobileEvent =
   | { kind: "quick"; expense: QuickExpense }
   | { kind: "project"; project: Project }
   | { kind: "referenceChanged" }
+  | { kind: "income"; income: QuickIncome }
   | { kind: "deviceRevoked"; deviceId: string }
   | { kind: "devicesChanged" }
   | { kind: "serverChanged" };
@@ -55,16 +58,18 @@ export const mobile = {
   resolveQuick: (id: string, accepted: boolean, expenseNumber?: string) =>
     invoke<void>("mobile_resolve_quick", { id, accepted, expenseNumber }),
   projects: () => invoke<ProjectDetail[]>("mobile_projects"),
+  resolveIncome: (id: string, accepted: boolean) => invoke<void>("mobile_resolve_income", { id, accepted }),
 };
 
 /** Inbox fetch that degrades to empty outside Tauri or on error, for merging into other lists. */
 export async function inboxOrEmpty(): Promise<Inbox> {
-  if (!isTauri()) return { receipts: [], quickExpenses: [], projects: [] };
+  const empty: Inbox = { receipts: [], quickExpenses: [], incomeDrafts: [], projects: [] };
+  if (!isTauri()) return empty;
   try {
     const inbox = await mobile.inbox();
-    return { ...inbox, projects: inbox.projects ?? [] };
+    return { ...empty, ...inbox };
   } catch {
-    return { receipts: [], quickExpenses: [], projects: [] };
+    return empty;
   }
 }
 

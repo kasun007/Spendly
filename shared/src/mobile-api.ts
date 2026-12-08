@@ -114,6 +114,8 @@ export interface ReceiptSummary {
   ocrAvailable: boolean;
   extracted: ExtractedSummary | null;
   expenseNumber: string | null;
+  /** clientId of the expense this photo is attached to (attached photos skip receipt review). */
+  attachedTo?: string | null;
 }
 
 export interface UploadResponse {
@@ -148,6 +150,41 @@ export interface QuickExpense extends QuickExpenseRequest {
   createdAt: string;
   status: QuickExpenseStatus;
   expenseNumber: string | null;
+  /** Receipt id of an attached photo. */
+  photoId?: string | null;
+}
+
+/* ---------- Income from the phone ---------- */
+
+export interface QuickIncomeRequest {
+  clientId: string;
+  amountMinor: number;
+  currency: string;
+  date: string;
+  source: string;
+  categoryId: string;
+  note?: string;
+}
+
+export interface QuickIncome extends QuickIncomeRequest {
+  id: string;
+  deviceId: string;
+  createdAt: string;
+  status: QuickExpenseStatus;
+}
+
+export interface QuickIncomeResponse {
+  income: QuickIncome;
+  duplicate: boolean;
+}
+
+/** GET /api/v1/budgets: this month's use of each budget set on the desktop. */
+export interface BudgetUse {
+  categoryId: string | null;
+  name: string;
+  limitMinor: number;
+  spentMinor: number;
+  status: "ok" | "near" | "over";
 }
 
 export interface QuickExpenseResponse {
@@ -244,6 +281,7 @@ export type WsServerMessage =
   | { type: "hello"; desktopName: string; deviceId: string }
   | { type: "receipt.status"; receipt: ReceiptSummary }
   | { type: "quick.status"; expense: QuickExpense }
+  | { type: "income.status"; income: QuickIncome }
   | { type: "device.revoked" }
   | { type: "reference.changed" }
   | { type: "pong" };

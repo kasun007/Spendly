@@ -566,6 +566,7 @@ export const mockApi: Api = {
         note: merged.note,
         projectId: draft.projectId,
         projectName: draft.projectName,
+        receiptId: draft.receiptId,
       });
       await mobile.resolveQuick(mobileQuickKey(id), true, created.number);
       return created;

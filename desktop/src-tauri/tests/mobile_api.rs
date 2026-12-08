@@ -72,6 +72,10 @@ fn png_bytes(seed: u8) -> Vec<u8> {
 }
 
 fn multipart(token: &str, upload_id: &str, file: &[u8], idem: Option<&str>) -> Request<Body> {
+    multipart_with(token, upload_id, file, idem, None)
+}
+
+fn multipart_with(token: &str, upload_id: &str, file: &[u8], idem: Option<&str>, attach_to: Option<&str>) -> Request<Body> {
     let boundary = "----spendlytestboundary";
     let mut body = Vec::new();
     let mut text = |name: &str, value: &str| {
@@ -80,6 +84,9 @@ fn multipart(token: &str, upload_id: &str, file: &[u8], idem: Option<&str>) -> R
     text("uploadId", upload_id);
     text("note", "Lunch with client");
     text("capturedAt", "2026-12-07T10:00:00Z");
+    if let Some(a) = attach_to {
+        text("attachTo", a);
+    }
     body.extend_from_slice(
         format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"../../etc/IMG 1.png\"\r\nContent-Type: image/png\r\n\r\n")
             .as_bytes(),
@@ -414,4 +421,50 @@ async fn desktop_categories_and_vendors_reach_the_phone() {
     while events.try_recv().is_ok() {}
     ctx.state.set_reference(vec![cat("cat-pets", false), cat("cat-old", true)], vec![Vendor { id: "v1".into(), name: "Pet Corner".into(), default_category_id: Some("cat-pets".into()) }]);
     assert!(events.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn income_drafts_from_the_phone() {
+    let ctx = setup();
+    let token = pair(&ctx, "phone-inc").await;
+    let body = |client: &str, cat: &str| json!({ "clientId": client, "amountMinor": 4_100_000, "currency": "LKR", "date": "2026-12-03", "source": "Northwind", "categoryId": cat });
+    let (status, res) = send(&ctx.app, json_req(Method::POST, "/api/v1/income/quick", Some(&token), body("i1", "cat-client"))).await;
+    assert_eq!(status, StatusCode::CREATED, "{res}");
+    assert_eq!(res["income"]["status"], "draft");
+    let (status, res) = send(&ctx.app, json_req(Method::POST, "/api/v1/income/quick", Some(&token), body("i1", "cat-client"))).await;
+    assert_eq!((status, res["duplicate"].as_bool()), (StatusCode::OK, Some(true)));
+    // Expense categories aren't income categories.
+    assert_eq!(send(&ctx.app, json_req(Method::POST, "/api/v1/income/quick", Some(&token), body("i2", "cat-food"))).await.0, StatusCode::BAD_REQUEST);
+    let id = ctx.state.store.list_income(None, Some("draft")).unwrap()[0].id.clone();
+    ctx.state.store.resolve_income(&id, true).unwrap();
+    let (_, list) = send(&ctx.app, get("/api/v1/income/quick", Some(&token))).await;
+    assert_eq!(list[0]["status"], "accepted");
+}
+
+#[tokio::test]
+async fn photos_attach_to_expenses_and_skip_review() {
+    let ctx = setup();
+    let token = pair(&ctx, "phone-photo").await;
+    // Photo first (the queue may send it before the expense), then the expense.
+    let (status, res) = send(&ctx.app, multipart_with(&token, "up-photo", &png_bytes(7), None, Some("exp-1"))).await;
+    assert_eq!(status, StatusCode::CREATED, "{res}");
+    assert_eq!(res["receipt"]["attachedTo"], "exp-1");
+    let photo_id = res["receipt"]["id"].as_str().unwrap().to_string();
+    let (status, res) = send(
+        &ctx.app,
+        json_req(
+            Method::POST,
+            "/api/v1/expenses/quick",
+            Some(&token),
+            json!({ "clientId": "exp-1", "amountMinor": 9_900, "currency": "LKR", "date": "2026-12-08", "vendor": "Cafe", "categoryId": "cat-food", "paymentMethod": "Card" }),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{res}");
+    assert_eq!(res["expense"]["photoId"], photo_id.as_str());
+    wait_for_stage(&ctx.state, &photo_id, ReceiptStage::ReadyForReview).await;
+    // Attached photos aren't offered for receipt review on their own.
+    let review: Vec<_> = ctx.state.store.receipts_in_stage(ReceiptStage::ReadyForReview).unwrap().into_iter().filter(|r| r.attached_to.is_none()).collect();
+    assert!(review.is_empty());
+    assert_eq!(send(&ctx.app, multipart_with(&token, "up-bad", &png_bytes(8), None, Some("no spaces allowed"))).await.0, StatusCode::BAD_REQUEST);
 }

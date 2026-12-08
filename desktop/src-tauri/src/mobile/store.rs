@@ -63,6 +63,20 @@ CREATE TABLE IF NOT EXISTS quick_expenses (
   expense_number TEXT,
   UNIQUE (device_id, client_id)
 );
+CREATE TABLE IF NOT EXISTS income_drafts (
+  id TEXT PRIMARY KEY,
+  device_id TEXT NOT NULL,
+  client_id TEXT NOT NULL,
+  amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+  currency TEXT NOT NULL,
+  date TEXT NOT NULL,
+  source TEXT NOT NULL,
+  category_id TEXT NOT NULL,
+  note TEXT,
+  created_at TEXT NOT NULL,
+  status TEXT NOT NULL,
+  UNIQUE (device_id, client_id)
+);
 CREATE TABLE IF NOT EXISTS projects (
   id TEXT PRIMARY KEY,
   device_id TEXT NOT NULL,
@@ -99,6 +113,7 @@ pub struct NewReceipt<'a> {
     pub sha256: &'a str,
     pub note: Option<&'a str>,
     pub captured_at: Option<&'a str>,
+    pub attached_to: Option<&'a str>,
 }
 
 /// Internal receipt row, including on-disk paths that are never sent to the phone.
@@ -109,7 +124,7 @@ pub struct ReceiptRow {
     pub ocr_text: Option<String>,
 }
 
-const RECEIPT_COLS: &str = "id, upload_id, device_id, file_name, mime, size_bytes, note, captured_at, received_at, updated_at, stage, stage_detail, ocr_available, extracted, expense_number, stored_path, enhanced_path, ocr_text";
+const RECEIPT_COLS: &str = "id, upload_id, device_id, file_name, mime, size_bytes, note, captured_at, received_at, updated_at, stage, stage_detail, ocr_available, extracted, expense_number, stored_path, enhanced_path, ocr_text, attached_to";
 
 fn receipt_from_row(r: &Row) -> rusqlite::Result<ReceiptRow> {
     let extracted: Option<String> = r.get(13)?;
@@ -128,6 +143,7 @@ fn receipt_from_row(r: &Row) -> rusqlite::Result<ReceiptRow> {
             stage: ReceiptStage::parse(&r.get::<_, String>(10)?),
             stage_detail: r.get(11)?,
             ocr_available: r.get::<_, i64>(12)? != 0,
+            attached_to: r.get(18)?,
             extracted: extracted.and_then(|s| serde_json::from_str(&s).ok()),
             expense_number: r.get(14)?,
         },
@@ -138,7 +154,25 @@ fn receipt_from_row(r: &Row) -> rusqlite::Result<ReceiptRow> {
 }
 
 const QUICK_COLS: &str =
-    "id, device_id, client_id, amount_minor, currency, date, vendor, category_id, payment_method, note, created_at, status, expense_number, project_id";
+    "id, device_id, client_id, amount_minor, currency, date, vendor, category_id, payment_method, note, created_at, status, expense_number, project_id,
+     (SELECT r.id FROM receipts r WHERE r.device_id = quick_expenses.device_id AND r.attached_to = quick_expenses.client_id ORDER BY r.received_at DESC LIMIT 1)";
+const INCOME_COLS: &str = "id, device_id, client_id, amount_minor, currency, date, source, category_id, note, created_at, status";
+
+fn income_from_row(r: &Row) -> rusqlite::Result<QuickIncome> {
+    Ok(QuickIncome {
+        id: r.get(0)?,
+        device_id: r.get(1)?,
+        client_id: r.get(2)?,
+        amount_minor: r.get(3)?,
+        currency: r.get(4)?,
+        date: r.get(5)?,
+        source: r.get(6)?,
+        category_id: r.get(7)?,
+        note: r.get(8)?,
+        created_at: r.get(9)?,
+        status: r.get(10)?,
+    })
+}
 const PROJECT_COLS: &str = "id, device_id, client_id, name, budget_minor, note, created_at, updated_at";
 
 fn project_from_row(r: &Row) -> rusqlite::Result<Project> {
@@ -170,6 +204,7 @@ fn quick_from_row(r: &Row) -> rusqlite::Result<QuickExpense> {
         status: r.get(11)?,
         expense_number: r.get(12)?,
         project_id: r.get(13)?,
+        photo_id: r.get(14)?,
     })
 }
 
@@ -183,6 +218,15 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
         conn.execute_batch(
             "ALTER TABLE quick_expenses ADD COLUMN project_id TEXT;
              CREATE INDEX IF NOT EXISTS quick_project ON quick_expenses (device_id, project_id);",
+        )?;
+    }
+    // v3: a photo can be attached to a quick expense instead of going to receipt review.
+    let has_attached: bool =
+        conn.query_row("SELECT COUNT(*) FROM pragma_table_info('receipts') WHERE name = 'attached_to'", [], |r| r.get::<_, i64>(0))? > 0;
+    if !has_attached {
+        conn.execute_batch(
+            "ALTER TABLE receipts ADD COLUMN attached_to TEXT;
+             CREATE INDEX IF NOT EXISTS receipts_attached ON receipts (device_id, attached_to);",
         )?;
     }
     Ok(())
@@ -330,9 +374,9 @@ impl Store {
         let now = now_iso();
         let inserted = self.db().execute(
             "INSERT OR IGNORE INTO receipts (id, device_id, upload_id, file_name, stored_path, mime, size_bytes, sha256,
-                note, captured_at, received_at, updated_at, stage)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, 'received')",
-            params![n.id, n.device_id, n.upload_id, n.file_name, n.stored_path, n.mime, n.size_bytes, n.sha256, n.note, n.captured_at, now],
+                note, captured_at, received_at, updated_at, stage, attached_to)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, 'received', ?12)",
+            params![n.id, n.device_id, n.upload_id, n.file_name, n.stored_path, n.mime, n.size_bytes, n.sha256, n.note, n.captured_at, now, n.attached_to],
         )?;
         Ok(inserted > 0)
     }
@@ -463,6 +507,49 @@ impl Store {
         ))?;
         let rows = stmt.query_map(params![device_id, project_client_id], quick_from_row)?;
         rows.collect()
+    }
+
+    /* ---------- income drafts ---------- */
+
+    pub fn find_income(&self, device_id: &str, client_id: &str) -> rusqlite::Result<Option<QuickIncome>> {
+        self.db()
+            .query_row(
+                &format!("SELECT {INCOME_COLS} FROM income_drafts WHERE device_id = ?1 AND client_id = ?2"),
+                params![device_id, client_id],
+                income_from_row,
+            )
+            .optional()
+    }
+
+    pub fn insert_income(&self, i: &QuickIncome) -> rusqlite::Result<bool> {
+        let n = self.db().execute(
+            "INSERT OR IGNORE INTO income_drafts (id, device_id, client_id, amount_minor, currency, date, source, category_id, note, created_at, status)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'draft')",
+            params![i.id, i.device_id, i.client_id, i.amount_minor, i.currency, i.date, i.source, i.category_id, i.note, i.created_at],
+        )?;
+        Ok(n > 0)
+    }
+
+    pub fn list_income(&self, device_id: Option<&str>, status: Option<&str>) -> rusqlite::Result<Vec<QuickIncome>> {
+        let db = self.db();
+        let mut stmt = db.prepare(&format!(
+            "SELECT {INCOME_COLS} FROM income_drafts WHERE (?1 IS NULL OR device_id = ?1) AND (?2 IS NULL OR status = ?2)
+             ORDER BY created_at DESC LIMIT 200"
+        ))?;
+        let rows = stmt.query_map(params![device_id, status], income_from_row)?;
+        rows.collect()
+    }
+
+    pub fn get_income(&self, id: &str) -> rusqlite::Result<Option<QuickIncome>> {
+        self.db().query_row(&format!("SELECT {INCOME_COLS} FROM income_drafts WHERE id = ?1"), [id], income_from_row).optional()
+    }
+
+    pub fn resolve_income(&self, id: &str, accepted: bool) -> rusqlite::Result<bool> {
+        let n = self.db().execute(
+            "UPDATE income_drafts SET status = ?2 WHERE id = ?1 AND status = 'draft'",
+            params![id, if accepted { "accepted" } else { "discarded" }],
+        )?;
+        Ok(n > 0)
     }
 
     /* ---------- projects ---------- */

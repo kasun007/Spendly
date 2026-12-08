@@ -13,6 +13,7 @@ import { formatMoney, percentOf, sumMinor } from "@/lib/money";
 import { useApprovePhoneDraft, useDeleteExpenses, useInvalidateData } from "@/lib/mutations";
 import type { QuickExpense } from "@shared/src/mobile-api";
 import { cn } from "@/lib/utils";
+import { PhotoButton } from "@/features/mobile/photo-button";
 
 const STATUS_LABEL: Record<string, string> = { draft: "Waiting", accepted: "Approved", discarded: "Discarded" };
 
@@ -136,7 +137,10 @@ function ProjectCard({ project: p }: { project: ProjectDetail }) {
               <tr key={q.id} className={cn("border-t", q.status === "discarded" && "text-muted-foreground")}>
                 <td className="px-5 py-2.5 num">{formatDate(q.date)}</td>
                 <td className="max-w-[260px] px-3 py-2.5">
-                  <div className={cn("truncate font-medium", q.status === "discarded" && "line-through")}>{q.vendor}</div>
+                  <div className="flex items-center gap-1">
+                    <span className={cn("truncate font-medium", q.status === "discarded" && "line-through")}>{q.vendor}</span>
+                    {q.photoId && <PhotoButton receiptId={q.photoId} label={`${q.vendor} · ${formatMoney(q.amountMinor)}`} />}
+                  </div>
                   {q.note && <div className="truncate text-xs text-muted-foreground">{q.note}</div>}
                 </td>
                 <td className="px-3 py-2.5">

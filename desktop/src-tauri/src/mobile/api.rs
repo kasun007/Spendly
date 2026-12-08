@@ -39,6 +39,8 @@ pub fn router(state: AppState) -> Router {
         .route("/receipts/{id}/status", get(receipt_status))
         .route("/expenses/quick", post(create_quick).get(list_quick))
         .route("/projects", post(push_project).get(list_projects))
+        .route("/income/quick", post(create_income).get(list_income))
+        .route("/budgets", get(budgets))
         .route("/summary", get(summary))
         .route("/categories", get(categories))
         .route("/vendors", get(vendors))
@@ -170,6 +172,7 @@ async fn upload(
     let mut upload_id: Option<String> = None;
     let mut note: Option<String> = None;
     let mut captured_at: Option<String> = None;
+    let mut attach_to: Option<String> = None;
     let mut file: Option<(Vec<u8>, Option<String>)> = None;
 
     while let Some(field) = mp.next_field().await.map_err(multipart_err)? {
@@ -177,6 +180,7 @@ async fn upload(
             "uploadId" => upload_id = Some(field.text().await.map_err(multipart_err)?.trim().to_string()),
             "note" => note = Some(clean_text(&field.text().await.map_err(multipart_err)?, 500)).filter(|n| !n.is_empty()),
             "capturedAt" => captured_at = Some(clean_text(&field.text().await.map_err(multipart_err)?, 40)).filter(|n| !n.is_empty()),
+            "attachTo" => attach_to = Some(field.text().await.map_err(multipart_err)?.trim().to_string()).filter(|n| !n.is_empty()),
             "file" => {
                 if file.is_some() {
                     return Err(ApiError::BadRequest("Send one file per upload.".into()));
@@ -198,6 +202,9 @@ async fn upload(
     let upload_id = upload_id.ok_or_else(|| ApiError::BadRequest("uploadId is required.".into()))?;
     if !is_safe_id(&upload_id) {
         return Err(ApiError::BadRequest("uploadId must be 1–64 letters, digits, '-' or '_'.".into()));
+    }
+    if attach_to.as_deref().is_some_and(|a| !is_safe_id(a)) {
+        return Err(ApiError::BadRequest("attachTo must be 1–64 letters, digits, '-' or '_'.".into()));
     }
     if let Some(key) = headers.get("idempotency-key").and_then(|v| v.to_str().ok()) {
         if key.trim() != upload_id {
@@ -240,6 +247,7 @@ async fn upload(
         sha256: &sha,
         note: note.as_deref(),
         captured_at: captured_at.as_deref(),
+        attached_to: attach_to.as_deref(),
     })?;
     if !inserted {
         // Lost a race with a concurrent retry of the same uploadId.
@@ -332,18 +340,78 @@ async fn create_quick(
         status: "draft".into(),
         expense_number: None,
         project_id: req.project_id,
+        photo_id: None,
     };
     if !s.store.insert_quick(&q)? {
         let existing = not_found(s.store.find_quick(&device.id, &req.client_id)?)?;
         return Ok((StatusCode::OK, Json(QuickExpenseResponse { expense: existing, duplicate: true })));
     }
     s.store.touch_sync(&device.id)?;
+    // The photo may have arrived first: read the row back so photoId is filled in.
+    let q = s.store.find_quick(&device.id, &q.client_id)?.unwrap_or(q);
     let _ = s.events.send(MobileEvent::Quick { expense: q.clone() });
     Ok((StatusCode::CREATED, Json(QuickExpenseResponse { expense: q, duplicate: false })))
 }
 
 async fn list_quick(State(s): State<AppState>, AuthDevice(device): AuthDevice) -> ApiResult<Json<Vec<QuickExpense>>> {
     Ok(Json(s.store.list_quick(Some(&device.id), None)?))
+}
+
+/* ---------- Income from the phone ---------- */
+
+async fn create_income(
+    State(s): State<AppState>,
+    AuthDevice(device): AuthDevice,
+    body: Result<Json<QuickIncomeRequest>, JsonRejection>,
+) -> ApiResult<(StatusCode, Json<QuickIncomeResponse>)> {
+    let req = json_body(body)?;
+    let bad = |m: &str| Err(ApiError::BadRequest(m.into()));
+    if !is_safe_id(&req.client_id) {
+        return bad("clientId must be 1–64 letters, digits, '-' or '_'.");
+    }
+    if req.amount_minor <= 0 || req.amount_minor > 100_000_000_000 {
+        return bad("amountMinor must be greater than 0.");
+    }
+    if req.currency.len() != 3 || !req.currency.chars().all(|c| c.is_ascii_uppercase()) {
+        return bad("currency must be a 3-letter ISO code.");
+    }
+    if chrono::NaiveDate::parse_from_str(&req.date, "%Y-%m-%d").is_err() {
+        return bad("date must be YYYY-MM-DD.");
+    }
+    let source = clean_text(&req.source, 120);
+    if source.is_empty() {
+        return bad("source is required (up to 120 characters).");
+    }
+    if !s.categories().iter().any(|c| c.id == req.category_id && c.kind == "income") {
+        return bad("Unknown income categoryId.");
+    }
+    if let Some(existing) = s.store.find_income(&device.id, &req.client_id)? {
+        return Ok((StatusCode::OK, Json(QuickIncomeResponse { income: existing, duplicate: true })));
+    }
+    let income = QuickIncome {
+        id: uuid::Uuid::now_v7().to_string(),
+        device_id: device.id.clone(),
+        client_id: req.client_id.clone(),
+        amount_minor: req.amount_minor,
+        currency: req.currency,
+        date: req.date,
+        source,
+        category_id: req.category_id,
+        note: req.note.map(|n| clean_text(&n, 500)).filter(|n| !n.is_empty()),
+        created_at: now_iso(),
+        status: "draft".into(),
+    };
+    if !s.store.insert_income(&income)? {
+        let existing = not_found(s.store.find_income(&device.id, &req.client_id)?)?;
+        return Ok((StatusCode::OK, Json(QuickIncomeResponse { income: existing, duplicate: true })));
+    }
+    s.store.touch_sync(&device.id)?;
+    let _ = s.events.send(MobileEvent::Income { income: income.clone() });
+    Ok((StatusCode::CREATED, Json(QuickIncomeResponse { income, duplicate: false })))
+}
+
+async fn list_income(State(s): State<AppState>, AuthDevice(device): AuthDevice) -> ApiResult<Json<Vec<QuickIncome>>> {
+    Ok(Json(s.store.list_income(Some(&device.id), None)?))
 }
 
 /* ---------- Projects ---------- */
@@ -384,6 +452,15 @@ async fn summary(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<Json<su
     };
     let today = chrono::Local::now().date_naive();
     Ok(Json(super::summary::build_summary(&expenses, today, "LKR")))
+}
+
+async fn budgets(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<Json<Vec<super::summary::BudgetUse>>> {
+    let (budgets, expenses) = match &s.ledger {
+        Some(l) => (l.list("budget").map_err(ApiError::Internal)?, l.list("expense").map_err(ApiError::Internal)?),
+        None => (Vec::new(), Vec::new()),
+    };
+    let today = chrono::Local::now().date_naive();
+    Ok(Json(super::summary::budget_uses(&budgets, &expenses, &s.categories(), today)))
 }
 
 /* ---------- Reference data ---------- */
@@ -449,6 +526,7 @@ async fn ws_session(s: AppState, mut socket: WebSocket) {
                     Ok(MobileEvent::Receipt { receipt }) if receipt.device_id == device.id => Some(WsServerMessage::ReceiptStatus { receipt }),
                     Ok(MobileEvent::Quick { expense }) if expense.device_id == device.id => Some(WsServerMessage::QuickStatus { expense }),
                     Ok(MobileEvent::ReferenceChanged) => Some(WsServerMessage::ReferenceChanged),
+                    Ok(MobileEvent::Income { income }) if income.device_id == device.id => Some(WsServerMessage::IncomeStatus { income }),
                     Ok(MobileEvent::DeviceRevoked { device_id }) if device_id == device.id => {
                         let _ = socket.send(ws_text(&WsServerMessage::DeviceRevoked)).await;
                         close(&mut socket, 4403, "revoked").await;

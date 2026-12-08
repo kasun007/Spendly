@@ -157,6 +157,55 @@ pub fn build_summary(expenses: &[Value], today: NaiveDate, currency: &str) -> Su
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BudgetUse {
+    /// None = overall budget.
+    pub category_id: Option<String>,
+    pub name: String,
+    pub limit_minor: i64,
+    pub spent_minor: i64,
+    /// ok (< 90%), near (90–100%), over (> 100%), the desktop's rule.
+    pub status: String,
+}
+
+/// This month's use of each budget the user set on the desktop (sample budgets aren't saved).
+pub fn budget_uses(budgets: &[Value], expenses: &[Value], categories: &[super::types::Category], today: NaiveDate) -> Vec<BudgetUse> {
+    let rows = rows(expenses);
+    let from = month_start(today);
+    let month_end = months_back(today, 0).checked_add_months(chrono::Months::new(1)).map(|d| d - Duration::days(1)).unwrap_or(today);
+    let mut out: Vec<BudgetUse> = budgets
+        .iter()
+        .filter(|b| b.get("deleted").and_then(Value::as_bool) != Some(true))
+        .filter_map(|b| {
+            let limit = b.get("limitMinor")?.as_i64()?;
+            let category_id = b.get("categoryId").and_then(Value::as_str).map(str::to_string);
+            let spent: i64 = rows
+                .iter()
+                .filter(|r| r.date >= from && r.date <= month_end && category_id.as_deref().is_none_or(|c| c == r.category))
+                .map(|r| r.amount)
+                .sum();
+            let name = match &category_id {
+                None => "Overall".to_string(),
+                Some(id) => categories.iter().find(|c| &c.id == id).map(|c| c.name.clone()).unwrap_or_else(|| "Category".into()),
+            };
+            let status = if spent > limit {
+                "over"
+            } else if limit > 0 && spent * 10 >= limit * 9 {
+                "near"
+            } else {
+                "ok"
+            };
+            Some(BudgetUse { category_id, name, limit_minor: limit, spent_minor: spent, status: status.into() })
+        })
+        .collect();
+    // Overall first, then the most used.
+    out.sort_by(|a, b| {
+        b.category_id.is_none().cmp(&a.category_id.is_none()).then((b.spent_minor * 1000 / b.limit_minor.max(1)).cmp(&(a.spent_minor * 1000 / a.limit_minor.max(1))))
+    });
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -204,6 +253,22 @@ mod tests {
         let s = build_summary(&[e("2026-12-10", 50, "cat-food")], jan, "LKR");
         assert_eq!(s.month.previous_minor, 50);
         assert_eq!(s.months[0].start, "2026-08-01");
+    }
+
+    #[test]
+    fn budget_use_this_month() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 9).unwrap();
+        let cats = vec![super::super::types::Category { id: "cat-food".into(), name: "Food".into(), color: "#000".into(), kind: "expense".into(), archived: false }];
+        let budgets = vec![
+            json!({ "id": "b1", "categoryId": "cat-food", "limitMinor": 2_000 }),
+            json!({ "id": "b0", "categoryId": null, "limitMinor": 10_000 }),
+            json!({ "id": "gone", "deleted": true }),
+        ];
+        let expenses = vec![e("2026-12-02", 1_850, "cat-food"), e("2026-12-03", 500, "cat-fuel"), e("2026-11-30", 9_999, "cat-food")];
+        let u = budget_uses(&budgets, &expenses, &cats, today);
+        assert_eq!(u.len(), 2);
+        assert_eq!((u[0].name.as_str(), u[0].spent_minor, u[0].status.as_str()), ("Overall", 2_350, "ok"));
+        assert_eq!((u[1].name.as_str(), u[1].spent_minor, u[1].status.as_str()), ("Food", 1_850, "near"));
     }
 
     #[test]

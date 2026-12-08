@@ -176,6 +176,7 @@ pub struct InboxReceipt {
 pub struct Inbox {
     pub receipts: Vec<InboxReceipt>,
     pub quick_expenses: Vec<QuickExpense>,
+    pub income_drafts: Vec<QuickIncome>,
     /// Projects that have expenses waiting for approval.
     pub projects: Vec<Project>,
 }
@@ -423,6 +424,8 @@ impl MobileController {
             .receipts_in_stage(ReceiptStage::ReadyForReview)
             .map_err(|e| e.to_string())?
             .into_iter()
+            // Photos attached to an expense are reviewed with that expense, not on their own.
+            .filter(|r| r.attached_to.is_none())
             .map(|r| {
                 let ocr_text = self.state.store.get_receipt(&r.id).ok().flatten().and_then(|row| row.ocr_text);
                 InboxReceipt { device_name: self.device_name_of(&r.device_id), receipt: r, ocr_text }
@@ -439,7 +442,8 @@ impl MobileController {
             .into_iter()
             .filter(|p| waiting.contains(&(p.device_id.clone(), p.client_id.clone())))
             .collect();
-        Ok(Inbox { receipts, quick_expenses, projects })
+        let income_drafts = self.state.store.list_income(None, Some("draft")).map_err(|e| e.to_string())?;
+        Ok(Inbox { receipts, quick_expenses, income_drafts, projects })
     }
 
     /// Every project from every phone, with all of its expenses (any status).
@@ -484,7 +488,19 @@ impl MobileController {
     pub fn resolve_quick(&self, id: &str, accepted: bool, expense_number: Option<&str>) -> Result<(), String> {
         self.state.store.resolve_quick(id, accepted, expense_number).map_err(|e| e.to_string())?;
         if let Ok(Some(q)) = self.state.store.get_quick(id) {
+            // An attached photo shares the expense's fate.
+            if let Some(photo) = &q.photo_id {
+                let _ = self.resolve_receipt(photo, accepted, expense_number);
+            }
             let _ = self.state.events.send(MobileEvent::Quick { expense: q });
+        }
+        Ok(())
+    }
+
+    pub fn resolve_income(&self, id: &str, accepted: bool) -> Result<(), String> {
+        self.state.store.resolve_income(id, accepted).map_err(|e| e.to_string())?;
+        if let Ok(Some(i)) = self.state.store.get_income(id) {
+            let _ = self.state.events.send(MobileEvent::Income { income: i });
         }
         Ok(())
     }

@@ -157,6 +157,9 @@ pub struct ReceiptSummary {
     pub ocr_available: bool,
     pub extracted: Option<ExtractedSummary>,
     pub expense_number: Option<String>,
+    /// clientId of the expense this photo belongs to; attached photos skip receipt review.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attached_to: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -203,6 +206,47 @@ pub struct QuickExpense {
     pub expense_number: Option<String>,
     #[serde(default)]
     pub project_id: Option<String>,
+    /// Receipt id of a photo attached to this expense, if any.
+    #[serde(default)]
+    pub photo_id: Option<String>,
+}
+
+/* ---------- Income from the phone ---------- */
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickIncomeRequest {
+    pub client_id: String,
+    pub amount_minor: i64,
+    pub currency: String,
+    pub date: String,
+    pub source: String,
+    pub category_id: String,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickIncome {
+    pub id: String,
+    pub device_id: String,
+    pub client_id: String,
+    pub amount_minor: i64,
+    pub currency: String,
+    pub date: String,
+    pub source: String,
+    pub category_id: String,
+    pub note: Option<String>,
+    pub created_at: String,
+    pub status: String, // draft | accepted | discarded
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickIncomeResponse {
+    pub income: QuickIncome,
+    pub duplicate: bool,
 }
 
 /* ---------- Projects ---------- */
@@ -311,6 +355,8 @@ pub enum WsServerMessage {
     ReceiptStatus { receipt: ReceiptSummary },
     #[serde(rename = "quick.status")]
     QuickStatus { expense: QuickExpense },
+    #[serde(rename = "income.status")]
+    IncomeStatus { income: QuickIncome },
     #[serde(rename = "device.revoked")]
     DeviceRevoked,
     /// Categories or vendors changed on the desktop: refresh them.
@@ -336,6 +382,7 @@ pub enum MobileEvent {
     Receipt { receipt: ReceiptSummary },
     Quick { expense: QuickExpense },
     Project { project: Project },
+    Income { income: QuickIncome },
     ReferenceChanged,
     DeviceRevoked { device_id: String },
     DevicesChanged,

@@ -29,6 +29,7 @@ import { saveFile } from "@/lib/save-file";
 import type { Income } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { IncomeSheet } from "./income-sheet";
+import { PhoneIncome } from "./phone-income";
 
 const PAGE_SIZE = 20;
 const ALL = "__all";
@@ -181,6 +182,8 @@ export function IncomePage() {
         </div>
         <DateRangeControl value={range} onChange={setRange} />
       </div>
+
+      <PhoneIncome />
 
       {selectedRows.length > 0 && (
         <div role="toolbar" aria-label="Selected income" className="flex items-center gap-3 rounded-lg bg-foreground px-3 py-1.5 text-[13px] text-background">

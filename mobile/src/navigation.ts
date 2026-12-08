@@ -1,0 +1,26 @@
+import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
+import type { CompositeScreenProps, NavigatorScreenParams } from "@react-navigation/native";
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+
+export type TabParamList = {
+  Home: undefined;
+  Queue: undefined;
+  History: undefined;
+  Settings: undefined;
+};
+
+export type RootStackParamList = {
+  Connection: undefined;
+  QRScanner: undefined;
+  Tabs: NavigatorScreenParams<TabParamList> | undefined;
+  Camera: undefined;
+  Preview: { uri: string; width: number; height: number };
+  ProcessingStatus: { uploadId?: string; receiptId?: string };
+  QuickExpense: undefined;
+};
+
+export type RootScreen<K extends keyof RootStackParamList> = NativeStackScreenProps<RootStackParamList, K>;
+export type TabScreen<K extends keyof TabParamList> = CompositeScreenProps<
+  BottomTabScreenProps<TabParamList, K>,
+  NativeStackScreenProps<RootStackParamList>
+>;

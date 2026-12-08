@@ -1,0 +1,60 @@
+{
+  "expo": {
+    "name": "Spendly",
+    "slug": "spendly-companion",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.spendly.companion",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Spendly uses the camera to photograph receipts and scan the desktop pairing code.",
+        "NSPhotoLibraryUsageDescription": "Spendly lets you pick a receipt photo from your library.",
+        "NSLocalNetworkUsageDescription": "Spendly sends receipts to your Spendly desktop app on the same Wi-Fi network.",
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
+      }
+    },
+    "android": {
+      "package": "com.spendly.companion",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Spendly uses the camera to photograph receipts and scan the desktop pairing code.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Spendly lets you pick a receipt photo from your library."
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ],
+      "expo-font"
+    ]
+  }
+}

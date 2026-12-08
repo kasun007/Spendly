@@ -24,6 +24,7 @@ async fn main() {
         .unwrap_or_else(|| std::env::temp_dir().join("spendly-mobile-dev"));
     let state = AppState::open(&dir, env!("CARGO_PKG_VERSION")).expect("open store");
     let ctl = std::sync::Arc::new(MobileController::new(state));
+    ctl.resume_interrupted();
     let info = ctl.start(None, true).await.expect("start server");
     println!("DATA {}", dir.display());
     println!("INFO {}", serde_json::to_string(&info).unwrap());

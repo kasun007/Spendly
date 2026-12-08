@@ -176,6 +176,16 @@ impl Store {
         Ok(v)
     }
 
+    pub fn meta_get(&self, key: &str) -> rusqlite::Result<Option<String>> {
+        self.db().query_row("SELECT value FROM meta WHERE key = ?1", [key], |r| r.get(0)).optional()
+    }
+
+    pub fn meta_set(&self, key: &str, value: &str) -> rusqlite::Result<()> {
+        self.db()
+            .execute("INSERT INTO meta (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value", params![key, value])
+            .map(|_| ())
+    }
+
     /* ---------- devices ---------- */
 
     pub fn insert_device(&self, id: &str, name: &str, platform: &str, token: &str) -> rusqlite::Result<()> {

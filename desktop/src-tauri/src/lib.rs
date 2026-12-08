@@ -24,12 +24,23 @@ async fn mobile_info(c: Ctl<'_>) -> Result<MobileServerInfo, String> {
 
 #[tauri::command]
 async fn mobile_enable(c: Ctl<'_>) -> Result<MobileServerInfo, String> {
-    c.start(None, false).await
+    let info = c.start(None, false).await?;
+    remember_enabled(&c, true);
+    Ok(info)
 }
 
 #[tauri::command]
 async fn mobile_disable(c: Ctl<'_>) -> Result<MobileServerInfo, String> {
+    remember_enabled(&c, false);
     Ok(c.stop().await)
+}
+
+/// Remember the on/off choice so mobile connectivity comes back after the app restarts.
+const SERVER_ENABLED_KEY: &str = "server_enabled";
+fn remember_enabled(c: &MobileController, on: bool) {
+    if let Err(e) = c.state.store.meta_set(SERVER_ENABLED_KEY, if on { "1" } else { "0" }) {
+        eprintln!("[spendly mobile] couldn't save connectivity setting: {e}");
+    }
 }
 
 #[tauri::command]
@@ -108,6 +119,17 @@ pub fn run() {
                         Err(RecvError::Lagged(_)) => continue,
                         Err(RecvError::Closed) => break,
                     }
+                }
+            });
+
+            // Finish receipts interrupted by the last shutdown, then restore connectivity if it was on.
+            let enabled = controller.state.store.meta_get(SERVER_ENABLED_KEY).ok().flatten().as_deref() == Some("1");
+            let c = controller.clone();
+            tauri::async_runtime::spawn(async move {
+                c.resume_interrupted();
+                if enabled {
+                    // On failure (e.g. no network yet) the error shows on the Mobile Devices page.
+                    let _ = c.start(None, false).await;
                 }
             });
 

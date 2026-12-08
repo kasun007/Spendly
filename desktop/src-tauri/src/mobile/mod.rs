@@ -203,7 +203,6 @@ impl MobileController {
                 }
             }
         }
-        self.resume_interrupted();
         let _ = self.state.events.send(MobileEvent::ServerChanged);
         Ok(self.info().await)
     }
@@ -299,8 +298,9 @@ impl MobileController {
     }
 
     /// Re-run processing for receipts interrupted by an app restart, and for photos that arrived
-    /// while text recognition wasn't installed (now that it is).
-    fn resume_interrupted(&self) {
+    /// while text recognition wasn't installed (now that it is). Call once at app start-up,
+    /// independent of whether the network server is on.
+    pub fn resume_interrupted(&self) {
         for stage in [ReceiptStage::Received, ReceiptStage::Enhancing, ReceiptStage::Ocr, ReceiptStage::Extracting] {
             for r in self.state.store.receipts_in_stage(stage).unwrap_or_default() {
                 tokio::spawn(pipeline::process(self.state.clone(), r.id));

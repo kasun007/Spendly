@@ -1,4 +1,6 @@
+import { ArrowRight } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
+import { Link, useNavigate } from "react-router";
 import { Bar, BarChart, Cell, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { CategoryLabel, Money, Panel, StatusBadge } from "@/components/common";
 import { budgetStatus } from "@/lib/analytics";
@@ -73,6 +75,7 @@ export function KpiGrid({ data }: { data: DashboardSummary }) {
 /* ---------- Monthly expenses chart ---------- */
 
 export function MonthlyExpenses({ data, className }: { data: MonthlyPoint[]; className?: string }) {
+  const navigate = useNavigate();
   const avg = useMemo(() => {
     const past = data.slice(0, -1).filter((d) => d.totalMinor > 0);
     return past.length ? past.reduce((s, d) => s + d.totalMinor, 0) / past.length : 0;
@@ -86,7 +89,7 @@ export function MonthlyExpenses({ data, className }: { data: MonthlyPoint[]; cla
       className={cn("flex flex-col", className)}
       bodyClassName="flex min-h-[220px] flex-1 flex-col"
     >
-      <div className="min-h-[200px] flex-1" role="img" aria-label={`Bar chart of monthly expenses for the last 12 months. ${data.map((d) => `${formatMonth(d.month)}: ${formatMoney(d.totalMinor)}`).join("; ")}`}>
+      <div className="min-h-[200px] flex-1" role="img" aria-label={`Bar chart of monthly expenses for the last 12 months; click a month to see its expenses. ${data.map((d) => `${formatMonth(d.month)}: ${formatMoney(d.totalMinor)}`).join("; ")}`}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 20, right: 4, left: 4, bottom: 0 }}>
             <XAxis
@@ -109,7 +112,19 @@ export function MonthlyExpenses({ data, className }: { data: MonthlyPoint[]; cla
               }
             />
             {avg > 0 && <ReferenceLine y={avg} stroke="var(--muted-foreground)" strokeDasharray="4 4" strokeOpacity={0.6} />}
-            <Bar dataKey="totalMinor" radius={[4, 4, 0, 0]} maxBarSize={34} isAnimationActive={false}>
+            <Bar
+              dataKey="totalMinor"
+              radius={[4, 4, 0, 0]}
+              maxBarSize={34}
+              isAnimationActive={false}
+              cursor="pointer"
+              onClick={(d: { payload?: MonthlyPoint }) => {
+                const m = d.payload?.month;
+                if (!m) return;
+                const last = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0).getDate();
+                navigate(`/expenses?from=${m}-01&to=${m}-${String(last).padStart(2, "0")}`);
+              }}
+            >
               {data.map((d, i) => (
                 <Cell key={d.month} fill={i === last ? "var(--chart-1)" : "var(--chart-2)"} />
               ))}
@@ -131,7 +146,14 @@ export function MonthlyExpenses({ data, className }: { data: MonthlyPoint[]; cla
 
 export function BudgetUtilization({ rows }: { rows: BudgetUsage[] }) {
   return (
-    <Panel title="Budget utilization">
+    <Panel
+      title="Budget utilization"
+      action={
+        <Link to="/budgets" className="flex items-center gap-1 text-xs text-brand hover:underline">
+          Budgets <ArrowRight className="size-3" aria-hidden />
+        </Link>
+      }
+    >
       {rows.length === 0 ? (
         <p className="py-6 text-center text-[13px] text-muted-foreground">No budgets yet. Set monthly limits in Budgets.</p>
       ) : (
@@ -180,7 +202,14 @@ export function TopCategories({ rows }: { rows: CategoryTotal[] }) {
   const max = Math.max(1, ...rows.map((r) => r.totalMinor));
   const total = rows.reduce((s, r) => s + r.totalMinor, 0);
   return (
-    <Panel title="Top categories">
+    <Panel
+      title="Top categories"
+      action={
+        <Link to="/reports" className="flex items-center gap-1 text-xs text-brand hover:underline">
+          Reports <ArrowRight className="size-3" aria-hidden />
+        </Link>
+      }
+    >
       {rows.length === 0 ? (
         <p className="py-6 text-center text-[13px] text-muted-foreground">No spending in this period.</p>
       ) : (

@@ -9,6 +9,7 @@ import { formatLongDay, greeting, rangeFor } from "@/lib/dates";
 import { useDashboard, useSettings } from "@/lib/queries";
 import type { DateRange } from "@/lib/types";
 import { BudgetUtilization, KpiGrid, MonthlyExpenses, RecentTransactions, TopCategories } from "./widgets";
+import { GetStarted, WaitingForYou } from "./get-started";
 import { DashboardSkeleton } from "./skeleton";
 
 export function DashboardPage() {
@@ -52,6 +53,9 @@ export function DashboardPage() {
           </>
         }
       />
+
+      <GetStarted data={data} />
+      {data && <WaitingForYou receiptsWaiting={waiting} />}
 
       <DateRangeControl value={range} onChange={setRange} />
 

@@ -26,6 +26,7 @@ import { isTauri, mobile } from "@/lib/mobile";
 import { useSaveSettings } from "@/lib/mutations";
 import { useSettings } from "@/lib/queries";
 import { formatRate } from "@/lib/receipt";
+import { sampleDataOn, setSampleData } from "@/lib/sample-data";
 import { saveFile } from "@/lib/save-file";
 import type { CurrencyCode, ThemePreference } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -126,8 +127,50 @@ export function SettingsPage() {
       </Panel>
 
       <Panel title="Your data">
+        <SampleDataRow />
+        <div className="my-5 border-t" />
         {desktop ? <DataSection /> : <p className="text-[13px] text-muted-foreground">Backup, restore and the data folder are available in the desktop app.</p>}
       </Panel>
+    </div>
+  );
+}
+
+function SampleDataRow() {
+  const on = sampleDataOn();
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <div className="grid grid-cols-[200px_1fr] items-start gap-4">
+      <span className="pt-1 text-[13px]">Sample data</span>
+      <div className="flex flex-col gap-2">
+        <p className="text-[13px]">{on ? "Sample expenses, income, budgets and receipts are shown alongside yours." : "Only your own data is shown."}</p>
+        <div>
+          {on ? (
+            <Button variant="outline" onClick={() => setConfirm(true)}>
+              Remove sample data
+            </Button>
+          ) : (
+            <Button variant="outline" onClick={() => setSampleData(true)}>
+              Show sample data again
+            </Button>
+          )}
+        </div>
+        <p className="text-xs text-muted-foreground">Your own expenses, income, budgets, categories and vendors are kept either way.</p>
+      </div>
+      <AlertDialog open={confirm} onOpenChange={setConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-sm font-semibold">Remove sample data?</AlertDialogTitle>
+            <AlertDialogDescription className="text-[13px]">
+              The demo expenses, income, budgets, vendors and receipts disappear and Spendly shows only what you've entered. Your own data isn't affected, and
+              you can bring the samples back here at any time. The app reloads.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => setSampleData(false)}>Remove sample data</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

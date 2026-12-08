@@ -5,6 +5,7 @@ import { sumMinor } from "./money";
 import { buildBudgetMonth, buildReport, categoryStats, vendorStats } from "./analytics";
 import { LEDGER_FIRST_NUMBER, ledger, mergeSaved, type LedgerKind, type Tombstone } from "./ledger";
 import { inboxOrEmpty, isTauri, mobile, projectKey } from "./mobile";
+import { sampleDataOn } from "./sample-data";
 import { isMobileQuickId, isMobileReceiptId, mobileQuickKey, mobileReceiptKey, quickToExpense, reviewFromInbox } from "./mobile-inbox";
 import { buildReceipts } from "./mock/receipts";
 import { buildSeed, CATEGORIES, VENDORS } from "./mock/seed";
@@ -30,7 +31,7 @@ import type {
  *
  * Dev helpers (browser console):
  *   localStorage.setItem("spendly.mock.fail", "dashboard")   // or "expenses", "receipt"
- *   localStorage.setItem("spendly.mock.empty", "1")          // start with no data
+ *   Settings › Your data › Remove sample data                 // start with no demo data
  */
 
 const LATENCY = 280;
@@ -50,14 +51,14 @@ const fail = (area: string): void => {
 };
 
 const now = new Date();
-const empty = flag("spendly.mock.empty") === "1";
+const empty = !sampleDataOn();
 const seed = buildSeed(now);
 let expenses: Expense[] = empty ? [] : seed.expenses;
 const deleted = new Map<string, Expense>();
 const restorable = new Set<string>();
 let income: Income[] = empty ? [] : seed.income;
 let budgets: Budget[] = empty ? [] : seed.budgets;
-let vendors: Vendor[] = [...VENDORS];
+let vendors: Vendor[] = empty ? [] : [...VENDORS];
 let categories: Category[] = [...CATEGORIES];
 const deletedIncome = new Map<string, Income>();
 let receipts: ReceiptReview[] = empty ? [] : buildReceipts(now);

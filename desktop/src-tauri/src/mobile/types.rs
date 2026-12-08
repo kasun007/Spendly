@@ -108,6 +108,35 @@ pub struct ExtractedSummary {
     pub total_minor: Option<i64>,
     pub currency: String,
     pub confidence: f32,
+    // Added in extractor v3; older stored rows don't have them.
+    #[serde(default)]
+    pub receipt_number: Option<String>,
+    /// "HH:mm"
+    #[serde(default)]
+    pub time: Option<String>,
+    /// One of "Cash", "Card", "Bank transfer", "Cheque".
+    #[serde(default)]
+    pub payment_method: Option<String>,
+    #[serde(default)]
+    pub subtotal_minor: Option<i64>,
+    #[serde(default)]
+    pub discount_minor: Option<i64>,
+    #[serde(default)]
+    pub items: Vec<ExtractedItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ExtractedItem {
+    pub name: String,
+    /// Quantity × 1000 (weights like 0.372 kg).
+    pub qty_milli: i64,
+    pub unit_minor: i64,
+    /// The line amount as printed; the desktop recomputes qty × unit.
+    pub total_minor: i64,
+    /// Set when the numbers on the line didn't add up and something was adjusted or needs checking.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flag: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

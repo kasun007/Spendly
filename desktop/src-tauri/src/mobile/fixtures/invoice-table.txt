@@ -1,0 +1,46 @@
+Invoice
+
+COMPUTER CABLE LANKA
+
+SHOWROOM : 1F26, 1ST FLOOR, UNITY PLAZA. COLOMBO 04.
+TEL : 0773992091 / 0773752552 / 0770741149
+Se Cee
+
+Party Details : CASH                                                                                              Time - 15:01:18
+Date - 13/06/2026
+
+Due Date - 13/06/2026
+Invoice No - 57261
+
+750.00         750.00
+
+Item
+USB PRINTER 1.5M
+
+|                                                                                                                                                                                                                                               Total            750.00
+
+Goods are received in good condition and Receiver's Signature '
+
+
+<<<spendly:table-pass>>>
+        :                                                                                      Invoice
+oa                                                          SHOWROOM : 1F26, 1ST FLOOR, UNITY E CLANK SA 04,
+:                                                                          TEL : 0773992091 / 0773752552 / 0770741149
+                                                          Se ee O 0. 10770 re
+é           Party Details : CASH                                                                                              Time - 15:01:18
+:                                                                                                                                                                 Date - 13/06/2026
+|                                                                                                                                      Due Date - 13/06/2026
+:                                                                                                                                                               Invoice No - 57261
+|          i        USB PRINTER 1.5M                                                                                1             750.00) 750.00
+2                                                                                                    '
+3
+4
+5
+6                                                                                                    '
+          7
+|          8
+          9
+|
+|                                                                                                                                                   Total       750.00
+Goods are received in good condition and Receiver's Signature '
+|

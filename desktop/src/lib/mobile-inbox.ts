@@ -1,6 +1,6 @@
 import type { QuickExpense } from "@shared/src/mobile-api";
 import { mobile, MOBILE_QUICK_PREFIX, MOBILE_RECEIPT_PREFIX, type InboxReceipt } from "./mobile";
-import type { CurrencyCode, Expense, PaymentMethod, PipelineStep, ReceiptReview } from "./types";
+import { PAYMENT_METHODS, type CurrencyCode, type Expense, type PaymentMethod, type PipelineStep, type ReceiptItem, type ReceiptReview } from "./types";
 
 /**
  * Adapters that bring phone submissions into the desktop's existing review flows:
@@ -34,6 +34,17 @@ export async function reviewFromInbox(r: InboxReceipt, queue: ReceiptReview["que
   const scale = VIEW_WIDTH / natural.width;
   const e = r.extracted;
   const score = (present: boolean) => (present ? Math.max(0.5, Math.min(0.84, e?.confidence ?? 0.5)) : 0);
+  const items: ReceiptItem[] = (e?.items ?? []).map((it, i) => ({
+    id: `${r.id}-item-${i}`,
+    name: it.name,
+    qtyMilli: it.qtyMilli,
+    unitMinor: it.unitMinor,
+    totalMinor: it.totalMinor,
+    ocrFlag: it.flag,
+  }));
+  const paymentMethod = PAYMENT_METHODS.find((m) => m === e?.paymentMethod) ?? null;
+  // Prefer the printed subtotal; otherwise the total plus any discount.
+  const subtotal = e?.subtotalMinor ?? (e?.totalMinor != null ? e.totalMinor + (e.discountMinor ?? 0) : null);
   const steps: { step: PipelineStep; ms?: number }[] = [
     { step: "upload" },
     { step: "enhance" },
@@ -58,17 +69,17 @@ export async function reviewFromInbox(r: InboxReceipt, queue: ReceiptReview["que
     queue,
     fields: {
       vendor: { value: e?.vendor ?? null, score: score(!!e?.vendor), hint: r.note ? `Note from phone: “${r.note}”` : undefined },
-      receiptNumber: { value: null, score: 0 },
+      receiptNumber: { value: e?.receiptNumber ?? null, score: score(!!e?.receiptNumber) },
       date: { value: e?.date ?? r.capturedAt?.slice(0, 10) ?? null, score: score(!!e?.date), hint: e?.date ? undefined : "Using the date the photo was taken. Check the receipt." },
-      time: { value: null, score: 0 },
+      time: { value: e?.time ?? null, score: score(!!e?.time) },
       category: { value: null, score: 0 },
-      paymentMethod: { value: null, score: 0 },
+      paymentMethod: { value: paymentMethod, score: score(!!paymentMethod) },
       currency: { value: asCurrency(e?.currency ?? "LKR"), score: 0.74, hint: "From your default currency." },
       vat: { value: null, score: 0 },
     },
-    items: [],
-    subtotal: { value: e?.totalMinor ?? null, score: score(e?.totalMinor != null) },
-    discount: { value: 0, score: 0.85 },
+    items,
+    subtotal: { value: subtotal, score: score(subtotal != null) },
+    discount: { value: e?.discountMinor ?? 0, score: e?.discountMinor != null ? score(true) : 0.85 },
     total: { value: e?.totalMinor ?? null, score: score(e?.totalMinor != null) },
   };
 }

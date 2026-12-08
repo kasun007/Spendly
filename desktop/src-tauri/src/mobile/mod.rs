@@ -6,6 +6,7 @@
 
 pub mod api;
 pub mod error;
+pub mod extract;
 pub mod net;
 pub mod pairing;
 pub mod pipeline;
@@ -306,9 +307,9 @@ impl MobileController {
                 tokio::spawn(pipeline::process(self.state.clone(), r.id));
             }
         }
-        if self.state.store.meta_get("extractor_version").ok().flatten().as_deref() != Some(pipeline::EXTRACTOR_VERSION) {
+        if self.state.store.meta_get("extractor_version").ok().flatten().as_deref() != Some(extract::EXTRACTOR_VERSION) {
             pipeline::reextract_pending(&self.state);
-            let _ = self.state.store.meta_set("extractor_version", pipeline::EXTRACTOR_VERSION);
+            let _ = self.state.store.meta_set("extractor_version", extract::EXTRACTOR_VERSION);
         }
         if self.state.tesseract.is_some() {
             for r in self.state.store.receipts_in_stage(ReceiptStage::ReadyForReview).unwrap_or_default() {

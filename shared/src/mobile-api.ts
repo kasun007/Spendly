@@ -77,6 +77,25 @@ export interface ExtractedSummary {
   totalMinor: number | null;
   currency: string;
   confidence: number; // 0..1
+  // Added in extractor v3; absent on receipts processed before that.
+  receiptNumber?: string | null;
+  /** "HH:mm" */
+  time?: string | null;
+  paymentMethod?: PaymentMethod | null;
+  subtotalMinor?: number | null;
+  discountMinor?: number | null;
+  items?: ExtractedItem[];
+}
+
+export interface ExtractedItem {
+  name: string;
+  /** Quantity × 1000, so weights like 0.372 kg stay integers. */
+  qtyMilli: number;
+  unitMinor: number;
+  /** The line amount as printed. */
+  totalMinor: number;
+  /** Why this line needs a second look, when its numbers didn't add up. */
+  flag?: string;
 }
 
 export interface ReceiptSummary {

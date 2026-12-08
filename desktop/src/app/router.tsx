@@ -1,4 +1,4 @@
-import { ChartColumn, HandCoins, PiggyBank, ScanText, Store } from "lucide-react";
+import { ChartColumn, HandCoins, PiggyBank, ScanText } from "lucide-react";
 import { createHashRouter } from "react-router";
 import { AppShell } from "@/components/app-shell/app-shell";
 import { CategoriesPage } from "@/features/categories/categories-page";
@@ -9,6 +9,7 @@ import { PlaceholderPage } from "@/features/placeholder/placeholder-page";
 import { ReviewPage } from "@/features/scanner/review-page";
 import { ScannerPage } from "@/features/scanner/scanner-page";
 import { SettingsPage } from "@/features/settings/settings-page";
+import { VendorsPage } from "@/features/vendors/vendors-page";
 
 /**
  * Hash routing: the Tauri webview loads index.html from disk, so deep links must not
@@ -39,10 +40,7 @@ export const router = createHashRouter([
         path: "budgets",
         element: <PlaceholderPage title="Budgets" icon={PiggyBank} milestone="M4" body="Set monthly limits overall and per category. Progress already shows on the dashboard." />,
       },
-      {
-        path: "vendors",
-        element: <PlaceholderPage title="Vendors" icon={Store} milestone="M2" body="See spend and receipt counts per vendor, and merge duplicates." />,
-      },
+      { path: "vendors", element: <VendorsPage /> },
       { path: "categories", element: <CategoriesPage /> },
       {
         path: "reports",

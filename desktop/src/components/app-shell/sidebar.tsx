@@ -18,9 +18,7 @@ export function Sidebar() {
       className="flex w-14 shrink-0 flex-col border-r bg-sidebar min-[900px]:w-[232px]"
     >
       <div className="flex h-14 items-center gap-2.5 px-3.5 min-[900px]:px-4">
-        <div className="grid size-[26px] shrink-0 place-items-center rounded-[7px] bg-foreground text-[13px] font-bold text-background">
-          S
-        </div>
+        <img src="/brand/mark.png" alt="" aria-hidden className="size-[28px] shrink-0 object-contain" draggable={false} />
         <span className="hidden text-[15px] font-semibold tracking-tight min-[900px]:inline">Spendly</span>
         <span className="ml-auto hidden rounded-sm border bg-card px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground min-[900px]:inline">
           {currency}

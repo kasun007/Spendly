@@ -4,7 +4,29 @@
     <meta charset="UTF-8" />
     
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
     <title>Spendly</title>
+    <style>
+      /* Splash: painted before any JS loads, removed by hideSplash() in main.tsx. */
+      #splash {
+        position: fixed; inset: 0; z-index: 2147483647;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px;
+        background: #ffffff; transition: opacity 260ms ease;
+      }
+      .dark #splash { background: #0f0f11; }
+      #splash.hide { opacity: 0; pointer-events: none; }
+      #splash img { height: 72px; width: auto; animation: splash-in 520ms cubic-bezier(.2,.8,.2,1) both; }
+      #splash .logo-dark, .dark #splash .logo-light { display: none; }
+      .dark #splash .logo-dark { display: block; }
+      #splash .bar { position: relative; width: 120px; height: 3px; overflow: hidden; border-radius: 3px; background: rgba(23,94,232,.15); }
+      #splash .bar::after {
+        content: ""; position: absolute; inset: 0; width: 40%; border-radius: inherit;
+        background: linear-gradient(90deg, #1a6cf2, #1fbf8f); animation: splash-bar 1.1s ease-in-out infinite;
+      }
+      @keyframes splash-in { from { opacity: 0; transform: translateY(6px) scale(.98); } }
+      @keyframes splash-bar { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+      @media (prefers-reduced-motion: reduce) { #splash img, #splash .bar::after { animation: none; } }
+    </style>
     <script>
       // Apply the saved theme before first paint to avoid a light flash in dark mode.
       (function () {
@@ -19,6 +41,11 @@
   </head>
 
   <body>
+    <div id="splash" role="status" aria-label="Loading Spendly">
+      <img class="logo-light" src="/brand/logo.png" alt="Spendly" />
+      <img class="logo-dark" src="/brand/logo-dark.png" alt="Spendly" />
+      <div class="bar"></div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

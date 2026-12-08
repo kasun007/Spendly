@@ -1,6 +1,7 @@
-import { ChartColumn, PiggyBank, ScanText } from "lucide-react";
+import { ChartColumn, ScanText } from "lucide-react";
 import { createHashRouter } from "react-router";
 import { AppShell } from "@/components/app-shell/app-shell";
+import { BudgetsPage } from "@/features/budgets/budgets-page";
 import { CategoriesPage } from "@/features/categories/categories-page";
 import { DashboardPage } from "@/features/dashboard/dashboard-page";
 import { ExpensesPage } from "@/features/expenses/expenses-page";
@@ -34,10 +35,7 @@ export const router = createHashRouter([
         path: "scanner/review/:receiptId",
         element: <ReviewPage />,
       },
-      {
-        path: "budgets",
-        element: <PlaceholderPage title="Budgets" icon={PiggyBank} milestone="M4" body="Set monthly limits overall and per category. Progress already shows on the dashboard." />,
-      },
+      { path: "budgets", element: <BudgetsPage /> },
       { path: "vendors", element: <VendorsPage /> },
       { path: "categories", element: <CategoriesPage /> },
       {

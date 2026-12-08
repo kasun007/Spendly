@@ -56,6 +56,7 @@ export function buildBudgetMonth(month: string, budgets: Budget[], expenses: Exp
   const isPast = month < format(now, "yyyy-MM");
   const daysElapsed = isCurrent ? now.getDate() : isPast ? daysInMonth : 0;
   const names = new Map(categories.map((c) => [c.id, c.name]));
+  const everyday = expenses.filter((e) => !e.recurring);
 
   const row = (b: Budget): BudgetRow => {
     const totals = monthTotals(expenses, b.categoryId);
@@ -68,7 +69,8 @@ export function buildBudgetMonth(month: string, budgets: Budget[], expenses: Exp
       spentMinor,
       status: budgetStatus(spentMinor, b.limitMinor),
       remainingMinor: b.limitMinor - spentMinor,
-      projectedMinor: isCurrent && daysElapsed > 0 ? Math.round((spentMinor * daysInMonth) / daysElapsed) : null,
+      // Recurring bills come once a month, so only everyday spending is extended to the days left.
+      projectedMinor: isCurrent ? projectMonth(spentMinor, avgPrev3(monthTotals(everyday, b.categoryId), month), daysElapsed, daysInMonth) : null,
       avg3Minor: avgPrev3(totals, month),
     };
   };
@@ -87,6 +89,17 @@ export function buildBudgetMonth(month: string, budgets: Budget[], expenses: Exp
     .sort((a, b) => b.spentMinor - a.spentMinor);
 
   return { month, isCurrent, daysElapsed, daysInMonth, overall: overallBudget ? row(overallBudget) : null, categories: catRows, unbudgeted };
+}
+
+/**
+ * Likely end-of-month spend: what's been spent so far plus a typical month's everyday
+ * (non-recurring) spending for the days left, from the 3-month average. Unlike straight-line extrapolation, one-off purchases
+ * early in the month (rent, a new chair) don't get multiplied. Null without any history.
+ */
+export function projectMonth(spentMinor: Minor, avg3Minor: Minor, daysElapsed: number, daysInMonth: number): Minor | null {
+  if (avg3Minor <= 0) return null;
+  const daysLeft = Math.max(0, daysInMonth - daysElapsed);
+  return spentMinor + Math.round((avg3Minor * daysLeft) / daysInMonth);
 }
 
 /** A starting limit suggestion: the 3-month average rounded up to the next 1,000. */

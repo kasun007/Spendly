@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import { Bar, BarChart, Cell, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { CategoryLabel, Money, Panel, StatusBadge } from "@/components/common";
+import { budgetStatus } from "@/lib/analytics";
 import { formatMonth, formatMonthShort, formatShortDate } from "@/lib/dates";
 import { changePct, formatAmount, formatCompact, formatMoney, formatWhole, percentOf } from "@/lib/money";
 import { useCategoryMap } from "@/lib/queries";
@@ -137,8 +138,9 @@ export function BudgetUtilization({ rows }: { rows: BudgetUsage[] }) {
         <ul className="flex flex-col gap-3.5">
           {rows.map((b) => {
             const pct = percentOf(b.spentMinor, b.limitMinor);
-            const over = b.spentMinor > b.limitMinor;
-            const near = !over && pct >= 90;
+            const status = budgetStatus(b.spentMinor, b.limitMinor);
+            const over = status === "over";
+            const near = status === "near";
             const bar = over ? "bg-destructive" : near ? "bg-warning" : "bg-brand";
             return (
               <li key={b.budgetId}>

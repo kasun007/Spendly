@@ -7,6 +7,7 @@ import {
   duplicateVendorGroups,
   looksLikeSameVendor,
   monthsBetween,
+  projectMonth,
   normalizeVendorName,
   suggestLimit,
   vendorStats,
@@ -69,9 +70,26 @@ describe("budgets", () => {
     expect(m.overall?.spentMinor).toBe(1_500_000);
     const food = m.categories[0];
     expect(food).toMatchObject({ name: "Food", spentMinor: 1_000_000, remainingMinor: 1_000_000, status: "ok" });
-    expect(food.projectedMinor).toBe(3_100_000); // 10,000 over 10 days → 31 days
+    // Spent 10,000 + a typical month (5,000) × 21 of 31 days left.
+    expect(food.projectedMinor).toBe(1_000_000 + Math.round((500_000 * 21) / 31));
+    expect(m.overall?.projectedMinor).toBe(1_500_000 + Math.round((500_000 * 21) / 31));
     expect(food.avg3Minor).toBe(500_000); // (9,000 + 6,000 + 0) / 3
     expect(m.unbudgeted).toEqual([{ categoryId: "cat-fuel", spentMinor: 500_000, avg3Minor: 0 }]);
+  });
+
+  it("doesn't count a monthly bill twice in the projection", () => {
+    const bills = ["2026-09-05", "2026-10-05", "2026-11-05", "2026-12-05"].map((date) =>
+      exp({ date, amountMinor: 1_200_000, categoryId: "cat-fuel", recurring: true }),
+    );
+    const m = buildBudgetMonth("2026-12", [{ id: "b", categoryId: "cat-fuel", limitMinor: 1_500_000 }], bills, cats, new Date(2026, 11, 8));
+    expect(m.categories[0].projectedMinor).toBeNull(); // no everyday spending history: nothing to extend
+    expect(m.categories[0].avg3Minor).toBe(1_200_000);
+  });
+
+  it("projects without multiplying one-off spending", () => {
+    expect(projectMonth(2_450_000, 1_000_000, 8, 31)).toBe(2_450_000 + Math.round((1_000_000 * 23) / 31));
+    expect(projectMonth(100, 0, 8, 31)).toBeNull();
+    expect(projectMonth(100, 3100, 31, 31)).toBe(100);
   });
 
   it("suggests a rounded limit", () => {

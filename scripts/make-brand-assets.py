@@ -122,7 +122,7 @@ save(icon.convert("RGB"), "mobile/assets/icon.png")
 save(fit(mark_img, 512, 0.56), "mobile/assets/android-icon-foreground.png")
 save(Image.new("RGB", (512, 512), (255, 255, 255)), "mobile/assets/android-icon-background.png")
 save(silhouette(fit(mark_img, 432, 0.56)), "mobile/assets/android-icon-monochrome.png")
-save(fit(mark_img, 1024, 0.9), "mobile/assets/splash-icon.png")
+save(fit(mark_img, 1024, 0.62), "mobile/assets/splash-icon.png")  # inside Android 12+ circular mask
 save(lockup(word_light), "mobile/assets/logo.png", height=240)
 save(lockup(word_dark), "mobile/assets/logo-dark.png", height=240)
 save(fit(mark_img, 48, 0.94), "mobile/assets/favicon.png")

@@ -298,11 +298,19 @@ impl MobileController {
         self.info().await
     }
 
-    /// Re-run processing for receipts interrupted by an app restart.
+    /// Re-run processing for receipts interrupted by an app restart, and for photos that arrived
+    /// while text recognition wasn't installed (now that it is).
     fn resume_interrupted(&self) {
         for stage in [ReceiptStage::Received, ReceiptStage::Enhancing, ReceiptStage::Ocr, ReceiptStage::Extracting] {
             for r in self.state.store.receipts_in_stage(stage).unwrap_or_default() {
                 tokio::spawn(pipeline::process(self.state.clone(), r.id));
+            }
+        }
+        if self.state.tesseract.is_some() {
+            for r in self.state.store.receipts_in_stage(ReceiptStage::ReadyForReview).unwrap_or_default() {
+                if !r.ocr_available && r.mime != "application/pdf" {
+                    tokio::spawn(pipeline::process(self.state.clone(), r.id));
+                }
             }
         }
     }

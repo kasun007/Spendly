@@ -238,14 +238,20 @@ pub fn extract(text: &str) -> ExtractedSummary {
     static TOTAL: OnceLock<Regex> = OnceLock::new();
     static SUB: OnceLock<Regex> = OnceLock::new();
     static CURRENCY: OnceLock<Regex> = OnceLock::new();
+    static HEADING: OnceLock<Regex> = OnceLock::new();
 
     let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     let mut score = 0.0f32;
 
-    // Vendor: first line in the top 4 that is mostly letters.
-    let vendor = lines.iter().take(4).find(|l| {
+    // Vendor: first line in the top 5 that is mostly letters and isn't a document heading
+    // such as "Invoice" or "Tax invoice".
+    let heading = re(
+        &HEADING,
+        r"(?i)^[^a-z]*((tax|sales|cash|retail|commercial|original|duplicate|customer)\s+)*(invoice|receipt|bill|cash\s+sale|copy|welcome|thank\s+you)[^a-z]*$",
+    );
+    let vendor = lines.iter().take(5).find(|l| {
         let letters = l.chars().filter(|c| c.is_alphabetic()).count();
-        letters >= 3 && letters * 10 >= l.chars().count() * 6
+        letters >= 3 && letters * 10 >= l.chars().count() * 6 && !heading.is_match(l)
     });
     let vendor = vendor.map(|v| title_case(v));
     if vendor.is_some() {
@@ -313,6 +319,17 @@ mod tests {
         assert_eq!(e.total_minor, Some(619_500));
         assert_eq!(e.currency, "LKR");
         assert!((e.confidence - 1.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn skips_document_headings_for_vendor() {
+        let text = "Invoice\n\nCOMPUTER CABLE LANKA\n\nSHOWROOM : 1F26, 1ST FLOOR, UNITY PLAZA. COLOMBO 04.\nTEL : 0773992091 / 0773752552\nParty Details : CASH Time - 15:01:18\nDate - 13/06/2026\nDue Date - 13/06/2026\nInvoice No - 57261\n750.00 750.00\nItem\nUSB PRINTER 1.5M\n| Total 750.00\n";
+        let e = extract(text);
+        assert_eq!(e.vendor.as_deref(), Some("Computer Cable Lanka"));
+        assert_eq!(e.date.as_deref(), Some("2026-06-13"));
+        assert_eq!(e.total_minor, Some(75_000));
+        assert_eq!(extract("TAX INVOICE\nKeells Super\nTOTAL 1,200.00").vendor.as_deref(), Some("Keells Super"));
+        assert_eq!(extract("Thank You\nCargills Food City").vendor.as_deref(), Some("Cargills Food City"));
     }
 
     #[test]

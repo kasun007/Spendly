@@ -1,9 +1,10 @@
-import { ChartColumn, HandCoins, PiggyBank, ScanText } from "lucide-react";
+import { ChartColumn, PiggyBank, ScanText } from "lucide-react";
 import { createHashRouter } from "react-router";
 import { AppShell } from "@/components/app-shell/app-shell";
 import { CategoriesPage } from "@/features/categories/categories-page";
 import { DashboardPage } from "@/features/dashboard/dashboard-page";
 import { ExpensesPage } from "@/features/expenses/expenses-page";
+import { IncomePage } from "@/features/income/income-page";
 import { MobilePage } from "@/features/mobile/mobile-page";
 import { PlaceholderPage } from "@/features/placeholder/placeholder-page";
 import { ReviewPage } from "@/features/scanner/review-page";
@@ -27,10 +28,7 @@ export const router = createHashRouter([
         path: "expenses",
         element: <ExpensesPage />,
       },
-      {
-        path: "income",
-        element: <PlaceholderPage title="Income" icon={HandCoins} milestone="M2" body="Record client payments and other income, with the same table and filters as Expenses." />,
-      },
+      { path: "income", element: <IncomePage /> },
       { path: "scanner", element: <ScannerPage /> },
       {
         path: "scanner/review/:receiptId",

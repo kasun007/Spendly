@@ -356,7 +356,7 @@ export const mockApi: Api = {
       .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
     let previousMinor: number | null = null;
     if (query.from && query.to) {
-      const prev = previousRange({ preset: "custom", from: query.from, to: query.to }, now);
+      const prev = previousRange({ preset: query.preset ?? "custom", from: query.from, to: query.to }, now);
       previousMinor = sumMinor(income.filter((i) => match(i) && inRange(i.date, prev.from, prev.to)).map((i) => i.amountMinor));
     }
     return delay({ rows, sumMinor: sumMinor(rows.map((r) => r.amountMinor)), previousMinor }, 0);

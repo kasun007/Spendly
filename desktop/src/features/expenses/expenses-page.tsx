@@ -6,7 +6,8 @@ import { useOverlayOpen, useUi } from "@/app/ui-state";
 import { EmptyState, ErrorState, PageTitle, ShortcutHint } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { useHotkey } from "@/hooks/use-hotkeys";
-import { downloadText, expensesToCsv } from "@/lib/csv";
+import { expensesToCsv } from "@/lib/csv";
+import { saveFile } from "@/lib/save-file";
 import { filtersToSearch, searchToFilters } from "@/lib/filter-query";
 import { formatMoney } from "@/lib/money";
 import { useCategoryMap, useExpenses } from "@/lib/queries";
@@ -46,8 +47,12 @@ export function ExpensesPage() {
       toast("Nothing to export with the current filters.");
       return;
     }
-    downloadText(`spendly-expenses-${new Date().toISOString().slice(0, 10)}.csv`, expensesToCsv(rows, categories));
-    toast(`Exported ${rows.length} ${label}`, { description: formatMoney(rows.reduce((s, r) => s + r.amountMinor, 0)) });
+    void saveFile(
+      `spendly-expenses-${new Date().toISOString().slice(0, 10)}.csv`,
+      expensesToCsv(rows, categories),
+      "text/csv;charset=utf-8",
+      `${rows.length} ${label} · ${formatMoney(rows.reduce((s, r) => s + r.amountMinor, 0))}`,
+    );
   };
 
   const hasFilters = Object.values(filters).some((v) => (Array.isArray(v) ? v.length : v !== undefined && v !== ""));

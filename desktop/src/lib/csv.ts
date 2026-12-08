@@ -1,6 +1,6 @@
 import { formatDate } from "./dates";
 import { toInputString } from "./money";
-import type { Category, Expense } from "./types";
+import type { Category, Expense, Income } from "./types";
 
 /** Quote a CSV cell and neutralise spreadsheet formulas (= + - @ tab CR). */
 export function csvCell(value: string | number | undefined | null): string {
@@ -39,4 +39,17 @@ export function downloadText(filename: string, text: string, mime = "text/csv;ch
   a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function incomeToCsv(rows: Income[], categories: Map<string, Category>): string {
+  const header = ["Date", "From", "Category", "Amount", "Currency", "Note"];
+  const lines = rows.map((i) =>
+    [formatDate(i.date), i.source, categories.get(i.categoryId)?.name ?? "", toInputString(i.amountMinor), i.currency, i.note ?? ""].map(csvCell).join(","),
+  );
+  return [header.join(","), ...lines].join("\r\n");
+}
+
+/** A simple two-or-more column summary table ("Category,Amount,…"). */
+export function tableToCsv(header: string[], rows: (string | number)[][]): string {
+  return [header.map(csvCell).join(","), ...rows.map((r) => r.map(csvCell).join(","))].join("\r\n");
 }

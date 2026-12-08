@@ -120,6 +120,8 @@ export interface DashboardSummary {
 export interface IncomeQuery {
   from?: ISODate;
   to?: ISODate;
+  /** How the range was chosen; decides the comparison period (e.g. this year to date vs last year). */
+  preset?: RangePreset;
   search?: string;
   categoryIds?: string[];
 }

@@ -115,6 +115,99 @@ export interface DashboardSummary {
   receiptsWaiting: number;
 }
 
+/* ---------- Income ---------- */
+
+export interface IncomeQuery {
+  from?: ISODate;
+  to?: ISODate;
+  search?: string;
+  categoryIds?: string[];
+}
+
+export interface IncomeListResult {
+  rows: Income[];
+  sumMinor: Minor;
+  /** Same-length period just before `from`, for comparison (null without a date range). */
+  previousMinor: Minor | null;
+}
+
+export type IncomeInput = Omit<Income, "id">;
+
+/* ---------- Categories & vendors ---------- */
+
+export interface CategoryInput {
+  name: string;
+  kind: CategoryKind;
+  color: string;
+}
+
+export interface CategoryStat {
+  categoryId: string;
+  /** Expenses (or income entries) using it, all time. */
+  count: number;
+  thisMonthMinor: Minor;
+  lastDate: ISODate | null;
+}
+
+export interface VendorStat extends Vendor {
+  expenseCount: number;
+  receiptCount: number;
+  totalMinor: Minor;
+  /** Spend within the requested range. */
+  rangeMinor: Minor;
+  unpaidMinor: Minor;
+  lastDate: ISODate | null;
+  /** Category used most often with this vendor. */
+  topCategoryId: string | null;
+}
+
+/* ---------- Budgets ---------- */
+
+/** ok below 90% of the limit, near from 90% to 100%, over above 100% (FR-40). */
+export type BudgetStatus = "ok" | "near" | "over";
+
+export interface BudgetRow extends BudgetUsage {
+  status: BudgetStatus;
+  remainingMinor: Minor;
+  /** End-of-month estimate at the current pace (current month only). */
+  projectedMinor: Minor | null;
+  /** Average monthly spend over the 3 months before this one, to help set limits. */
+  avg3Minor: Minor;
+}
+
+export interface BudgetMonth {
+  month: string; // YYYY-MM
+  isCurrent: boolean;
+  daysElapsed: number;
+  daysInMonth: number;
+  overall: BudgetRow | null;
+  categories: BudgetRow[];
+  /** Expense categories with spending this month but no budget. */
+  unbudgeted: { categoryId: string; spentMinor: Minor; avg3Minor: Minor }[];
+}
+
+/* ---------- Reports ---------- */
+
+export interface ReportData {
+  range: DateRange;
+  previousLabel: string;
+  totals: {
+    expenseMinor: Minor;
+    incomeMinor: Minor;
+    expenseCount: number;
+    previousExpenseMinor: Minor;
+    previousIncomeMinor: Minor;
+  };
+  monthly: { month: string; expenseMinor: Minor; incomeMinor: Minor }[];
+  byCategory: { categoryId: string; totalMinor: Minor; count: number; previousMinor: Minor }[];
+  incomeByCategory: { categoryId: string; totalMinor: Minor; count: number }[];
+  byVendor: { vendorId: string; name: string; totalMinor: Minor; count: number; lastDate: ISODate }[];
+  byPayment: { method: PaymentMethod; totalMinor: Minor; count: number }[];
+  /** The expenses and income in range, for CSV export. */
+  expenses: Expense[];
+  income: Income[];
+}
+
 /* ---------- Expenses list ---------- */
 
 export type ExpenseView = "all" | "unpaid" | "recurring" | "drafts" | "review";
@@ -235,7 +328,7 @@ export interface AppSettings {
 /* ---------- Errors ---------- */
 
 export interface ApiError {
-  code: "NOT_FOUND" | "VALIDATION" | "OCR_FAILED" | "IO" | "AI_UNAVAILABLE" | "INTERNAL";
+  code: "NOT_FOUND" | "VALIDATION" | "CONFLICT" | "OCR_FAILED" | "IO" | "AI_UNAVAILABLE" | "INTERNAL";
   message: string;
   hint?: string;
 }

@@ -15,6 +15,8 @@ import { isMac } from "./use-platform";
  */
 
 export interface HotkeyOptions {
+  /** Higher wins when several bindings match (e.g. a page's "n" over the global "new expense"). Default 0. */
+  priority?: number;
   enabled?: boolean;
   allowInInputs?: boolean;
   preventDefault?: boolean;
@@ -97,8 +99,9 @@ function dispatch(e: KeyboardEvent, capture: boolean) {
   const prefix = pendingPrefix && now - pendingPrefix.at < 1000 ? pendingPrefix : null;
   pendingPrefix = null;
 
-  for (let i = bindings.length - 1; i >= 0; i--) {
-    const b = bindings[i];
+  // Highest priority first, then the most recently registered.
+  const ordered = [...bindings].sort((a, b) => (b.opts.priority ?? 0) - (a.opts.priority ?? 0) || b.id - a.id);
+  for (const b of ordered) {
     if (b.opts.enabled === false) continue;
     const last = b.combo[b.combo.length - 1];
     const usesMod = b.combo.some((c) => c.mod);
@@ -137,7 +140,7 @@ function ensureListener() {
 export function useHotkey(keys: string, handler: (e: KeyboardEvent) => void, opts: HotkeyOptions = {}) {
   const handlerRef = useRef(handler);
   handlerRef.current = handler;
-  const { enabled, allowInInputs, preventDefault } = opts;
+  const { enabled, allowInInputs, preventDefault, priority } = opts;
 
   useEffect(() => {
     ensureListener();
@@ -145,14 +148,14 @@ export function useHotkey(keys: string, handler: (e: KeyboardEvent) => void, opt
       id: nextId++,
       combo: parse(keys),
       handler: (e) => handlerRef.current(e),
-      opts: { enabled, allowInInputs, preventDefault },
+      opts: { enabled, allowInInputs, preventDefault, priority },
     };
     bindings.push(binding);
     return () => {
       const idx = bindings.findIndex((b) => b.id === binding.id);
       if (idx >= 0) bindings.splice(idx, 1);
     };
-  }, [keys, enabled, allowInInputs, preventDefault]);
+  }, [keys, enabled, allowInInputs, preventDefault, priority]);
 }
 
 /** Human label for a key string: "mod+shift+l" → ["⌘", "⇧", "L"] or ["Ctrl", "Shift", "L"]. */

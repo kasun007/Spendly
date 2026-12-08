@@ -1,6 +1,7 @@
-import { ChartColumn, HandCoins, PiggyBank, ScanText, Store, Tags } from "lucide-react";
+import { ChartColumn, HandCoins, PiggyBank, ScanText, Store } from "lucide-react";
 import { createHashRouter } from "react-router";
 import { AppShell } from "@/components/app-shell/app-shell";
+import { CategoriesPage } from "@/features/categories/categories-page";
 import { DashboardPage } from "@/features/dashboard/dashboard-page";
 import { ExpensesPage } from "@/features/expenses/expenses-page";
 import { MobilePage } from "@/features/mobile/mobile-page";
@@ -42,10 +43,7 @@ export const router = createHashRouter([
         path: "vendors",
         element: <PlaceholderPage title="Vendors" icon={Store} milestone="M2" body="See spend and receipt counts per vendor, and merge duplicates." />,
       },
-      {
-        path: "categories",
-        element: <PlaceholderPage title="Categories" icon={Tags} milestone="M2" body="Create, rename, recolour and archive categories." />,
-      },
+      { path: "categories", element: <CategoriesPage /> },
       {
         path: "reports",
         element: <PlaceholderPage title="Reports" icon={ChartColumn} milestone="M4" body="Trends by month, category and vendor, with CSV and PDF export." />,

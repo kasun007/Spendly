@@ -2,7 +2,8 @@ import { format, startOfMonth, subMonths } from "date-fns";
 import type { Api } from "./api";
 import { fromISO, inRange, previousRange, toISO } from "./dates";
 import { sumMinor } from "./money";
-import { LEDGER_FIRST_NUMBER, ledger } from "./ledger";
+import { buildBudgetMonth, buildReport, categoryStats, vendorStats } from "./analytics";
+import { LEDGER_FIRST_NUMBER, ledger, mergeSaved, type LedgerKind, type Tombstone } from "./ledger";
 import { inboxOrEmpty, isTauri, mobile } from "./mobile";
 import { isMobileQuickId, isMobileReceiptId, mobileQuickKey, mobileReceiptKey, quickToExpense, reviewFromInbox } from "./mobile-inbox";
 import { buildReceipts } from "./mock/receipts";
@@ -10,6 +11,9 @@ import { buildSeed, CATEGORIES, VENDORS } from "./mock/seed";
 import type {
   ApiError,
   AppSettings,
+  Budget,
+  Category,
+  Income,
   Expense,
   ExpenseInput,
   ExpenseQuery,
@@ -51,9 +55,11 @@ const seed = buildSeed(now);
 let expenses: Expense[] = empty ? [] : seed.expenses;
 const deleted = new Map<string, Expense>();
 const restorable = new Set<string>();
-const income = empty ? [] : seed.income;
-const budgets = seed.budgets;
-const vendors: Vendor[] = [...VENDORS];
+let income: Income[] = empty ? [] : seed.income;
+let budgets: Budget[] = empty ? [] : seed.budgets;
+let vendors: Vendor[] = [...VENDORS];
+let categories: Category[] = [...CATEGORIES];
+const deletedIncome = new Map<string, Income>();
 let receipts: ReceiptReview[] = empty ? [] : buildReceipts(now);
 const decided = new Map<string, ReceiptReview>();
 let nextNumber = 1001 + seed.expenses.length;
@@ -65,17 +71,40 @@ let nextNumber = 1001 + seed.expenses.length;
 /** Ids of expenses that live in the durable ledger. */
 const saved = new Set<string>();
 
-/** Load saved expenses. main.tsx awaits this before the first render (behind the splash). */
+/** Load saved data. main.tsx awaits this before the first render (behind the splash). */
 export async function initMockApi(): Promise<void> {
   if (!isTauri()) return;
   try {
-    const rows = await ledger.list();
-    rows.forEach((e) => saved.add(e.id));
-    expenses = [...expenses.filter((e) => !saved.has(e.id)), ...rows];
+    const [savedExpenses, savedIncome, savedCategories, savedVendors, savedBudgets] = await Promise.all([
+      ledger.list<Expense>("expense"),
+      ledger.list<Income | Tombstone>("income"),
+      ledger.list<Category | Tombstone>("category"),
+      ledger.list<Vendor | Tombstone>("vendor"),
+      ledger.list<Budget | Tombstone>("budget"),
+    ]);
+    savedExpenses.forEach((e) => saved.add(e.id));
+    expenses = [...expenses.filter((e) => !saved.has(e.id)), ...savedExpenses];
+    income = mergeSaved(income, savedIncome);
+    categories = mergeSaved(categories, savedCategories);
+    vendors = mergeSaved(vendors, savedVendors);
+    budgets = mergeSaved(budgets, savedBudgets);
+    // Every expense's vendor must exist (e.g. one created by an approval in an earlier session).
+    for (const e of expenses) if (!vendors.some((v) => v.id === e.vendorId)) vendors.push({ id: e.vendorId, name: e.vendorName });
   } catch (e) {
-    console.error("Couldn't load saved expenses", e);
+    console.error("Couldn't load saved data", e);
   }
 }
+
+/** Write records of any kind through to the durable ledger (desktop app only). */
+async function saveRecords<T extends { id: string }>(kind: LedgerKind, records: (T | Tombstone)[]): Promise<void> {
+  if (!isTauri() || !records.length) return;
+  try {
+    await ledger.put(kind, records);
+  } catch (e) {
+    throw { code: "IO", message: "Couldn't save your change to disk.", hint: String(e) } satisfies ApiError;
+  }
+}
+const tombstones = (ids: string[]): Tombstone[] => ids.map((id) => ({ id, deleted: true }));
 
 /** Id and number for a new expense: durable and never reused in the desktop app. */
 async function newIdentity(): Promise<{ id: string; number: string }> {
@@ -90,7 +119,7 @@ async function newIdentity(): Promise<{ id: string; number: string }> {
 async function persist(list: Expense[]): Promise<void> {
   if (!isTauri() || !list.length) return;
   try {
-    await Promise.all(list.map((e) => ledger.put(e)));
+    await ledger.put("expense", list);
     list.forEach((e) => saved.add(e.id));
   } catch (e) {
     throw { code: "IO", message: "Couldn't save the expense to disk.", hint: String(e) } satisfies ApiError;
@@ -100,7 +129,7 @@ async function persist(list: Expense[]): Promise<void> {
 async function unpersist(ids: string[]): Promise<void> {
   const ours = ids.filter((id) => saved.has(id));
   if (!isTauri() || !ours.length) return;
-  await ledger.remove(ours);
+  await ledger.remove("expense", ours);
   ours.forEach((id) => saved.delete(id));
 }
 
@@ -118,12 +147,16 @@ function loadSettings(): AppSettings {
   }
 }
 
+/** Expenses that count towards totals: everything except drafts. */
+const liveExpenses = () => expenses.filter((e) => e.status !== "draft");
+
 function vendorFor(name: string): Vendor {
   const normalized = name.trim().toLowerCase();
   const found = vendors.find((v) => v.name.toLowerCase() === normalized);
   if (found) return found;
   const created: Vendor = { id: `ven-${crypto.randomUUID()}`, name: name.trim() };
   vendors.push(created);
+  void saveRecords("vendor", [created]).catch(() => {});
   return created;
 }
 
@@ -224,7 +257,7 @@ export const mockApi: Api = {
   },
 
   async listCategories() {
-    return delay(CATEGORIES, 60);
+    return delay(categories, 60);
   },
 
   async listVendors() {
@@ -232,6 +265,165 @@ export const mockApi: Api = {
       vendors.map((v) => ({ ...v, receiptCount: expenses.filter((e) => e.vendorId === v.id && e.receiptId).length })),
       60,
     );
+  },
+
+  /* ---------- Categories ---------- */
+
+  async categoryStats() {
+    return delay(categoryStats(liveExpenses(), income, now), 80);
+  },
+
+  async createCategory(input) {
+    const name = input.name.trim();
+    if (!name) throw { code: "VALIDATION", message: "Enter a name." } satisfies ApiError;
+    if (categories.some((c) => c.kind === input.kind && c.name.toLowerCase() === name.toLowerCase()))
+      throw { code: "CONFLICT", message: `There's already a category called "${name}".` } satisfies ApiError;
+    const created: Category = { id: `cat-${crypto.randomUUID()}`, name, color: input.color, kind: input.kind };
+    await saveRecords("category", [created]);
+    categories = [...categories, created];
+    return delay(created, 0);
+  },
+
+  async updateCategory(id, patch) {
+    const current = categories.find((c) => c.id === id);
+    if (!current) throw { code: "NOT_FOUND", message: "That category no longer exists." } satisfies ApiError;
+    const name = patch.name?.trim();
+    if (patch.name !== undefined && !name) throw { code: "VALIDATION", message: "Enter a name." } satisfies ApiError;
+    if (name && categories.some((c) => c.id !== id && c.kind === current.kind && c.name.toLowerCase() === name.toLowerCase()))
+      throw { code: "CONFLICT", message: `There's already a category called "${name}".` } satisfies ApiError;
+    const updated: Category = { ...current, ...patch, ...(name ? { name } : {}) };
+    await saveRecords("category", [updated]);
+    categories = categories.map((c) => (c.id === id ? updated : c));
+    return delay(updated, 0);
+  },
+
+  /* ---------- Vendors ---------- */
+
+  async vendorStats(range) {
+    await delay(null, 120);
+    return delay(vendorStats(vendors, liveExpenses(), range?.from, range?.to), 0);
+  },
+
+  async updateVendor(id, patch) {
+    const current = vendors.find((v) => v.id === id);
+    if (!current) throw { code: "NOT_FOUND", message: "That vendor no longer exists." } satisfies ApiError;
+    const name = patch.name?.trim();
+    if (patch.name !== undefined && !name) throw { code: "VALIDATION", message: "Enter a name." } satisfies ApiError;
+    const clash = name ? vendors.find((v) => v.id !== id && v.name.toLowerCase() === name.toLowerCase()) : undefined;
+    if (clash) throw { code: "CONFLICT", message: `"${clash.name}" already exists.`, hint: "Merge the two vendors instead." } satisfies ApiError;
+    const updated: Vendor = { ...current, ...patch, ...(name ? { name } : {}) };
+    await saveRecords("vendor", [updated]);
+    vendors = vendors.map((v) => (v.id === id ? updated : v));
+    if (name && name !== current.name) {
+      expenses = expenses.map((e) => (e.vendorId === id ? { ...e, vendorName: name } : e));
+      await persistSaved(expenses.filter((e) => e.vendorId === id));
+    }
+    return delay(updated, 0);
+  },
+
+  async mergeVendors(targetId, sourceIds) {
+    const target = vendors.find((v) => v.id === targetId);
+    const sources = sourceIds.filter((id) => id !== targetId);
+    if (!target) throw { code: "NOT_FOUND", message: "The vendor to keep no longer exists." } satisfies ApiError;
+    const moving = new Set(sources);
+    const moved = expenses.filter((e) => moving.has(e.vendorId));
+    expenses = expenses.map((e) => (moving.has(e.vendorId) ? { ...e, vendorId: target.id, vendorName: target.name } : e));
+    await persistSaved(expenses.filter((e) => e.vendorId === target.id));
+    await saveRecords("vendor", tombstones(sources));
+    vendors = vendors.filter((v) => !moving.has(v.id));
+    return delay({ moved: moved.length }, 200);
+  },
+
+  async deleteVendor(id) {
+    if (expenses.some((e) => e.vendorId === id))
+      throw { code: "CONFLICT", message: "This vendor has expenses.", hint: "Merge it into another vendor instead." } satisfies ApiError;
+    await saveRecords("vendor", tombstones([id]));
+    vendors = vendors.filter((v) => v.id !== id);
+    return delay(undefined, 0);
+  },
+
+  /* ---------- Income ---------- */
+
+  async listIncome(query) {
+    await delay(null);
+    fail("income");
+    const q = query.search?.trim().toLowerCase();
+    const match = (i: Income) =>
+      (!query.categoryIds?.length || query.categoryIds.includes(i.categoryId)) &&
+      (!q || `${i.source} ${i.note ?? ""}`.toLowerCase().includes(q));
+    const rows = income
+      .filter((i) => match(i) && inRange(i.date, query.from, query.to))
+      .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+    let previousMinor: number | null = null;
+    if (query.from && query.to) {
+      const prev = previousRange({ preset: "custom", from: query.from, to: query.to }, now);
+      previousMinor = sumMinor(income.filter((i) => match(i) && inRange(i.date, prev.from, prev.to)).map((i) => i.amountMinor));
+    }
+    return delay({ rows, sumMinor: sumMinor(rows.map((r) => r.amountMinor)), previousMinor }, 0);
+  },
+
+  async createIncome(input) {
+    const created: Income = { ...input, source: input.source.trim(), id: `inc-${crypto.randomUUID()}` };
+    await saveRecords("income", [created]);
+    income = [...income, created];
+    return delay(created, 0);
+  },
+
+  async updateIncome(id, patch) {
+    const current = income.find((i) => i.id === id);
+    if (!current) throw { code: "NOT_FOUND", message: "That income entry no longer exists." } satisfies ApiError;
+    const updated: Income = { ...current, ...patch };
+    await saveRecords("income", [updated]);
+    income = income.map((i) => (i.id === id ? updated : i));
+    return delay(updated, 0);
+  },
+
+  async deleteIncome(ids) {
+    const set = new Set(ids);
+    const removed = income.filter((i) => set.has(i.id));
+    await saveRecords("income", tombstones(removed.map((i) => i.id)));
+    removed.forEach((i) => deletedIncome.set(i.id, i));
+    income = income.filter((i) => !set.has(i.id));
+    return delay(removed, 0);
+  },
+
+  async restoreIncome(ids) {
+    const back = ids.map((id) => deletedIncome.get(id)).filter((i): i is Income => !!i);
+    await saveRecords("income", back);
+    ids.forEach((id) => deletedIncome.delete(id));
+    income = [...income, ...back];
+    return delay(undefined, 0);
+  },
+
+  /* ---------- Budgets ---------- */
+
+  async budgetMonth(month) {
+    await delay(null, 160);
+    fail("budgets");
+    return delay(buildBudgetMonth(month, budgets, liveExpenses(), categories, now), 0);
+  },
+
+  async setBudget(categoryId, limitMinor) {
+    if (!Number.isInteger(limitMinor) || limitMinor <= 0) throw { code: "VALIDATION", message: "Enter a limit greater than 0." } satisfies ApiError;
+    const existing = budgets.find((b) => b.categoryId === categoryId);
+    const budget: Budget = existing ? { ...existing, limitMinor } : { id: `bud-${crypto.randomUUID()}`, categoryId, limitMinor };
+    await saveRecords("budget", [budget]);
+    budgets = existing ? budgets.map((b) => (b.id === budget.id ? budget : b)) : [...budgets, budget];
+    return delay(budget, 0);
+  },
+
+  async deleteBudget(id) {
+    await saveRecords("budget", tombstones([id]));
+    budgets = budgets.filter((b) => b.id !== id);
+    return delay(undefined, 0);
+  },
+
+  /* ---------- Reports ---------- */
+
+  async report(range) {
+    await delay(null, 200);
+    fail("reports");
+    return delay(buildReport(range, previousRange(range, now), liveExpenses(), income), 0);
   },
 
   async dashboardSummary(range) {
@@ -260,7 +452,7 @@ export const mockApi: Api = {
     const budgetRows = budgets.map((b) => ({
       budgetId: b.id,
       categoryId: b.categoryId,
-      name: b.categoryId ? CATEGORIES.find((c) => c.id === b.categoryId)!.name : "Overall",
+      name: b.categoryId ? (categories.find((c) => c.id === b.categoryId)?.name ?? "Unknown category") : "Overall",
       limitMinor: b.limitMinor,
       spentMinor: sumMinor(monthExp.filter((e) => !b.categoryId || e.categoryId === b.categoryId).map((e) => e.amountMinor)),
     }));

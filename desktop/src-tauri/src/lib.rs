@@ -5,6 +5,7 @@
 //! user creates or approves are kept durable by the interim `ledger` store.
 //! The mobile companion server is real: see `mobile/` and docs/mobile-companion.md.
 
+pub mod exports;
 pub mod ledger;
 pub mod mobile;
 
@@ -98,28 +99,48 @@ fn mobile_resolve_quick(c: Ctl<'_>, id: String, accepted: bool, expense_number: 
     c.resolve_quick(&id, accepted, expense_number.as_deref())
 }
 
-/* ---------- Interim expense ledger ---------- */
+/* ---------- Interim ledger ---------- */
 
 type LedgerState<'a> = State<'a, ledger::Ledger>;
 
 #[tauri::command]
-fn ledger_list(l: LedgerState<'_>) -> Result<Vec<serde_json::Value>, String> {
-    l.list().map_err(|e| e.to_string())
+fn ledger_list(l: LedgerState<'_>, kind: String) -> Result<Vec<serde_json::Value>, String> {
+    l.list(&kind)
 }
 
 #[tauri::command]
-fn ledger_put(l: LedgerState<'_>, expense: serde_json::Value) -> Result<(), String> {
-    l.put(&expense)
+fn ledger_put(l: LedgerState<'_>, kind: String, records: Vec<serde_json::Value>) -> Result<(), String> {
+    l.put(&kind, &records)
 }
 
 #[tauri::command]
-fn ledger_delete(l: LedgerState<'_>, ids: Vec<String>) -> Result<usize, String> {
-    l.delete(&ids).map_err(|e| e.to_string())
+fn ledger_delete(l: LedgerState<'_>, kind: String, ids: Vec<String>) -> Result<usize, String> {
+    l.delete(&kind, &ids)
 }
 
 #[tauri::command]
 fn ledger_next_number(l: LedgerState<'_>, floor: i64) -> Result<i64, String> {
     l.next_number(floor).map_err(|e| e.to_string())
+}
+
+/* ---------- Exports ---------- */
+
+/// Save an export (CSV, PDF) into the user's Downloads folder without overwriting anything.
+/// Returns the full path. The webview can't do this itself: blob downloads are unreliable there.
+#[tauri::command]
+fn save_export(app: tauri::AppHandle, file_name: String, base64: String) -> Result<String, String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(base64).map_err(|e| e.to_string())?;
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    let path = exports::unique_path(&dir, &exports::safe_file_name(&file_name));
+    std::fs::write(&path, bytes).map_err(|e| format!("Couldn't save {}: {e}", path.display()))?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+fn reveal_export(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener().reveal_item_in_dir(path).map_err(|e| e.to_string())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -181,6 +202,8 @@ pub fn run() {
             ledger_put,
             ledger_delete,
             ledger_next_number,
+            save_export,
+            reveal_export,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Spendly");

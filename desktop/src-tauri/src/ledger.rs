@@ -1,12 +1,16 @@
-//! Interim durable store for expenses the user creates or approves on the desktop (including
-//! everything approved from a paired phone), so they survive restarts before the full M2 ledger
-//! (docs/design.md §4) replaces it. Rows are the UI's `Expense` objects stored as JSON; the
-//! frontend owns their shape. Expense numbers come from a persistent counter so they're never reused.
+//! Interim durable store for what the user creates or changes on the desktop (expenses,
+//! including everything approved from a paired phone, income, categories, vendors, budgets), so
+//! it survives restarts before the full M2 ledger (docs/design.md §4) replaces it. Records are the
+//! UI's objects stored as JSON, grouped by `kind`; the frontend owns their shape. Expense numbers
+//! come from a persistent counter so they're never reused.
 
 use std::{path::Path, sync::Mutex};
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
+
+/// Record kinds the UI may store.
+pub const KINDS: &[&str] = &["expense", "income", "category", "vendor", "budget"];
 
 pub struct Ledger {
     conn: Mutex<Connection>,
@@ -21,14 +25,28 @@ impl Ledger {
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = FULL;
-             CREATE TABLE IF NOT EXISTS expenses (
-               id TEXT PRIMARY KEY,
+             CREATE TABLE IF NOT EXISTS records (
+               kind TEXT NOT NULL,
+               id TEXT NOT NULL,
                json TEXT NOT NULL,
                created_at TEXT NOT NULL,
-               updated_at TEXT NOT NULL
+               updated_at TEXT NOT NULL,
+               PRIMARY KEY (kind, id)
              );
              CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
         )?;
+        // v1 kept only expenses, in their own table.
+        let has_v1: bool =
+            conn.query_row("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'expenses'", [], |r| r.get::<_, i64>(0))? > 0;
+        if has_v1 {
+            conn.execute_batch(
+                "BEGIN;
+                 INSERT OR IGNORE INTO records (kind, id, json, created_at, updated_at)
+                   SELECT 'expense', id, json, created_at, updated_at FROM expenses;
+                 DROP TABLE expenses;
+                 COMMIT;",
+            )?;
+        }
         Ok(Self { conn: Mutex::new(conn) })
     }
 
@@ -36,34 +54,50 @@ impl Ledger {
         self.conn.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// All stored expenses, oldest first.
-    pub fn list(&self) -> rusqlite::Result<Vec<Value>> {
+    fn check_kind(kind: &str) -> Result<(), String> {
+        if KINDS.contains(&kind) {
+            Ok(())
+        } else {
+            Err(format!("Unknown record kind \"{kind}\"."))
+        }
+    }
+
+    /// All stored records of a kind, oldest first.
+    pub fn list(&self, kind: &str) -> Result<Vec<Value>, String> {
+        Self::check_kind(kind)?;
         let db = self.db();
-        let mut stmt = db.prepare("SELECT json FROM expenses ORDER BY created_at, id")?;
-        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        let mut stmt = db.prepare("SELECT json FROM records WHERE kind = ?1 ORDER BY created_at, id").map_err(|e| e.to_string())?;
+        let rows = stmt.query_map([kind], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?;
         Ok(rows.filter_map(|r| r.ok()).filter_map(|s| serde_json::from_str(&s).ok()).collect())
     }
 
-    /// Insert or replace an expense. It must be a JSON object with a string `id`.
-    pub fn put(&self, expense: &Value) -> Result<(), String> {
-        let id = expense.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()).ok_or("Expense has no id.")?;
+    /// Insert or replace records. Each must be a JSON object with a string `id`. All or nothing.
+    pub fn put(&self, kind: &str, records: &[Value]) -> Result<(), String> {
+        Self::check_kind(kind)?;
         let now = chrono::Utc::now().to_rfc3339();
-        self.db()
-            .execute(
-                "INSERT INTO expenses (id, json, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)
-                 ON CONFLICT(id) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at",
-                params![id, expense.to_string(), now],
+        let mut db = self.db();
+        let tx = db.transaction().map_err(|e| e.to_string())?;
+        for record in records {
+            let id = record.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()).ok_or("Record has no id.")?;
+            tx.execute(
+                "INSERT INTO records (kind, id, json, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)
+                 ON CONFLICT(kind, id) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at",
+                params![kind, id, record.to_string(), now],
             )
             .map_err(|e| e.to_string())?;
-        Ok(())
+        }
+        tx.commit().map_err(|e| e.to_string())
     }
 
-    pub fn delete(&self, ids: &[String]) -> rusqlite::Result<usize> {
-        let db = self.db();
+    pub fn delete(&self, kind: &str, ids: &[String]) -> Result<usize, String> {
+        Self::check_kind(kind)?;
+        let mut db = self.db();
+        let tx = db.transaction().map_err(|e| e.to_string())?;
         let mut n = 0;
         for id in ids {
-            n += db.execute("DELETE FROM expenses WHERE id = ?1", [id])?;
+            n += tx.execute("DELETE FROM records WHERE kind = ?1 AND id = ?2", params![kind, id]).map_err(|e| e.to_string())?;
         }
+        tx.commit().map_err(|e| e.to_string())?;
         Ok(n)
     }
 
@@ -89,21 +123,49 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn stores_updates_and_deletes_expenses_across_reopen() {
+    fn stores_updates_and_deletes_records_across_reopen() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("ledger.db");
         {
             let l = Ledger::open(&path).unwrap();
-            l.put(&json!({ "id": "a", "amountMinor": 100 })).unwrap();
-            l.put(&json!({ "id": "b", "amountMinor": 200 })).unwrap();
-            l.put(&json!({ "id": "a", "amountMinor": 150 })).unwrap();
-            assert!(l.put(&json!({ "amountMinor": 1 })).is_err());
+            l.put("expense", &[json!({ "id": "a", "amountMinor": 100 }), json!({ "id": "b", "amountMinor": 200 })]).unwrap();
+            l.put("expense", &[json!({ "id": "a", "amountMinor": 150 })]).unwrap();
+            l.put("income", &[json!({ "id": "a", "amountMinor": 9 })]).unwrap();
+            assert!(l.put("expense", &[json!({ "amountMinor": 1 })]).is_err());
+            assert!(l.put("nonsense", &[json!({ "id": "x" })]).is_err());
         }
         let l = Ledger::open(&path).unwrap();
-        let rows = l.list().unwrap();
-        assert_eq!(rows, vec![json!({ "id": "a", "amountMinor": 150 }), json!({ "id": "b", "amountMinor": 200 })]);
-        assert_eq!(l.delete(&["a".into(), "missing".into()]).unwrap(), 1);
-        assert_eq!(l.list().unwrap().len(), 1);
+        assert_eq!(l.list("expense").unwrap(), vec![json!({ "id": "a", "amountMinor": 150 }), json!({ "id": "b", "amountMinor": 200 })]);
+        assert_eq!(l.list("income").unwrap(), vec![json!({ "id": "a", "amountMinor": 9 })]);
+        assert_eq!(l.delete("expense", &["a".into(), "missing".into()]).unwrap(), 1);
+        assert_eq!(l.list("expense").unwrap().len(), 1);
+        assert_eq!(l.list("income").unwrap().len(), 1, "kinds are separate");
+    }
+
+    #[test]
+    fn a_bad_record_saves_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let l = Ledger::open(&dir.path().join("ledger.db")).unwrap();
+        assert!(l.put("vendor", &[json!({ "id": "v1" }), json!({ "name": "no id" })]).is_err());
+        assert!(l.list("vendor").unwrap().is_empty());
+    }
+
+    #[test]
+    fn migrates_v1_expenses_table() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ledger.db");
+        {
+            let c = Connection::open(&path).unwrap();
+            c.execute_batch(
+                "CREATE TABLE expenses (id TEXT PRIMARY KEY, json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+                 INSERT INTO expenses VALUES ('e1', '{\"id\":\"e1\",\"number\":\"EXP-5001\"}', '2026-12-08', '2026-12-08');",
+            )
+            .unwrap();
+        }
+        let l = Ledger::open(&path).unwrap();
+        assert_eq!(l.list("expense").unwrap(), vec![json!({ "id": "e1", "number": "EXP-5001" })]);
+        drop(l);
+        Ledger::open(&path).unwrap(); // second open: nothing left to migrate
     }
 
     #[test]

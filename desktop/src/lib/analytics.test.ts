@@ -1,0 +1,170 @@
+import { describe, expect, it } from "vitest";
+import {
+  budgetStatus,
+  buildBudgetMonth,
+  buildReport,
+  categoryStats,
+  duplicateVendorGroups,
+  looksLikeSameVendor,
+  monthsBetween,
+  normalizeVendorName,
+  suggestLimit,
+  vendorStats,
+} from "./analytics";
+import { mergeSaved } from "./ledger";
+import type { Category, Expense, Income } from "./types";
+
+const exp = (p: Partial<Expense> & Pick<Expense, "date" | "amountMinor">): Expense => ({
+  id: `e-${Math.random()}`,
+  number: "EXP-1",
+  vendorId: "v1",
+  vendorName: "Shop",
+  description: "",
+  categoryId: "cat-food",
+  paymentMethod: "Card",
+  status: "paid",
+  currency: "LKR",
+  recurring: false,
+  needsReview: false,
+  ...p,
+});
+const cats: Category[] = [
+  { id: "cat-food", name: "Food", color: "#000", kind: "expense" },
+  { id: "cat-fuel", name: "Fuel", color: "#000", kind: "expense" },
+];
+
+describe("budgets", () => {
+  it("classifies ok / near / over per FR-40", () => {
+    expect(budgetStatus(1_799_900, 2_000_000)).toBe("ok"); // 89.995%
+    expect(budgetStatus(1_800_000, 2_000_000)).toBe("near"); // exactly 90%
+    expect(budgetStatus(0, 0)).toBe("ok");
+    expect(budgetStatus(1, 0)).toBe("over");
+  });
+  it("matches the acceptance example: Food 18,500 of 20,000 is near the limit", () => {
+    expect(budgetStatus(1_850_000, 2_000_000)).toBe("near");
+    expect(budgetStatus(1_700_000, 2_000_000)).toBe("ok");
+    expect(budgetStatus(2_000_000, 2_000_000)).toBe("near");
+    expect(budgetStatus(2_000_001, 2_000_000)).toBe("over");
+  });
+
+  it("builds a month with remaining, projection, history and unbudgeted spend", () => {
+    const expenses = [
+      exp({ date: "2026-12-02", amountMinor: 1_000_000 }),
+      exp({ date: "2026-12-05", amountMinor: 500_000, categoryId: "cat-fuel" }),
+      exp({ date: "2026-11-10", amountMinor: 900_000 }),
+      exp({ date: "2026-10-10", amountMinor: 600_000 }),
+    ];
+    const m = buildBudgetMonth(
+      "2026-12",
+      [
+        { id: "b0", categoryId: null, limitMinor: 3_000_000 },
+        { id: "b1", categoryId: "cat-food", limitMinor: 2_000_000 },
+      ],
+      expenses,
+      cats,
+      new Date(2026, 11, 10),
+    );
+    expect(m.isCurrent).toBe(true);
+    expect(m.daysElapsed).toBe(10);
+    expect(m.overall?.spentMinor).toBe(1_500_000);
+    const food = m.categories[0];
+    expect(food).toMatchObject({ name: "Food", spentMinor: 1_000_000, remainingMinor: 1_000_000, status: "ok" });
+    expect(food.projectedMinor).toBe(3_100_000); // 10,000 over 10 days → 31 days
+    expect(food.avg3Minor).toBe(500_000); // (9,000 + 6,000 + 0) / 3
+    expect(m.unbudgeted).toEqual([{ categoryId: "cat-fuel", spentMinor: 500_000, avg3Minor: 0 }]);
+  });
+
+  it("suggests a rounded limit", () => {
+    expect(suggestLimit(1_234_567)).toBe(1_300_000);
+    expect(suggestLimit(0)).toBe(100_000);
+  });
+});
+
+describe("vendors", () => {
+  it("normalises names", () => {
+    expect(normalizeVendorName("Keells Super (Pvt) Ltd.")).toBe("keells super");
+    expect(normalizeVendorName("Galle Road Café")).toBe("galle road cafe");
+  });
+
+  it("spots likely duplicates without merging different shops", () => {
+    expect(looksLikeSameVendor("Keells", "Keells Super")).toBe(true);
+    expect(looksLikeSameVendor("Galle Road Cafe", "Galle Road Café")).toBe(true);
+    expect(looksLikeSameVendor("PickMe", "Pick Me")).toBe(true);
+    expect(looksLikeSameVendor("Kandy Pharmacy", "Kandy Pharmcy")).toBe(true);
+    expect(looksLikeSameVendor("Cargills", "Keells")).toBe(false);
+    expect(looksLikeSameVendor("SPAR", "STAR")).toBe(false); // too short for typo matching
+    expect(looksLikeSameVendor("City Cinema", "City Clinic")).toBe(false);
+  });
+
+  it("groups duplicates transitively", () => {
+    const groups = duplicateVendorGroups([
+      { id: "1", name: "Keells" },
+      { id: "2", name: "Keells Super" },
+      { id: "3", name: "KEELLS SUPER (PVT) LTD" },
+      { id: "4", name: "Arpico" },
+    ]);
+    expect(groups.map((g) => g.map((v) => v.id).sort())).toEqual([["1", "2", "3"]]);
+  });
+
+  it("computes per-vendor stats", () => {
+    const [s] = vendorStats(
+      [{ id: "v1", name: "Shop" }],
+      [
+        exp({ date: "2026-12-01", amountMinor: 100, receiptId: "r" }),
+        exp({ date: "2026-11-01", amountMinor: 200, status: "unpaid", categoryId: "cat-fuel" }),
+        exp({ date: "2026-10-01", amountMinor: 300, categoryId: "cat-fuel" }),
+      ],
+      "2026-11-01",
+      "2026-12-31",
+    );
+    expect(s).toMatchObject({ expenseCount: 3, receiptCount: 1, totalMinor: 600, rangeMinor: 300, unpaidMinor: 200, lastDate: "2026-12-01", topCategoryId: "cat-fuel" });
+  });
+});
+
+describe("categories", () => {
+  it("counts usage across expenses and income", () => {
+    const income: Income[] = [{ id: "i", date: "2026-12-01", source: "X", categoryId: "cat-client", amountMinor: 50, currency: "LKR" }];
+    const stats = categoryStats([exp({ date: "2026-12-03", amountMinor: 10 }), exp({ date: "2026-11-03", amountMinor: 5 })], income, new Date(2026, 11, 8));
+    expect(stats.find((s) => s.categoryId === "cat-food")).toEqual({ categoryId: "cat-food", count: 2, thisMonthMinor: 10, lastDate: "2026-12-03" });
+    expect(stats.find((s) => s.categoryId === "cat-client")?.count).toBe(1);
+  });
+});
+
+describe("reports", () => {
+  it("lists every month in a range", () => {
+    expect(monthsBetween("2026-11-15", "2027-01-02")).toEqual(["2026-11", "2026-12", "2027-01"]);
+  });
+
+  it("aggregates by month, category, vendor and payment with previous-period comparison", () => {
+    const expenses = [
+      exp({ date: "2026-11-05", amountMinor: 1000, vendorId: "a", vendorName: "A" }),
+      exp({ date: "2026-12-05", amountMinor: 3000, vendorId: "b", vendorName: "B", categoryId: "cat-fuel", paymentMethod: "Cash" }),
+      exp({ date: "2026-12-06", amountMinor: 500, vendorId: "a", vendorName: "A" }),
+      exp({ date: "2026-10-05", amountMinor: 700 }),
+    ];
+    const income: Income[] = [{ id: "i", date: "2026-12-01", source: "X", categoryId: "cat-client", amountMinor: 9000, currency: "LKR" }];
+    const r = buildReport(
+      { preset: "custom", from: "2026-11-01", to: "2026-12-31" },
+      { from: "2026-09-01", to: "2026-10-31", label: "vs previous" },
+      expenses,
+      income,
+    );
+    expect(r.totals).toEqual({ expenseMinor: 4500, incomeMinor: 9000, expenseCount: 3, previousExpenseMinor: 700, previousIncomeMinor: 0 });
+    expect(r.monthly).toEqual([
+      { month: "2026-11", expenseMinor: 1000, incomeMinor: 0 },
+      { month: "2026-12", expenseMinor: 3500, incomeMinor: 9000 },
+    ]);
+    expect(r.byCategory[0]).toEqual({ categoryId: "cat-fuel", totalMinor: 3000, count: 1, previousMinor: 0 });
+    expect(r.byCategory[1]).toEqual({ categoryId: "cat-food", totalMinor: 1500, count: 2, previousMinor: 700 });
+    expect(r.byVendor.map((v) => [v.name, v.totalMinor, v.lastDate])).toEqual([["B", 3000, "2026-12-05"], ["A", 1500, "2026-12-06"]]);
+    expect(r.byPayment).toEqual([{ method: "Cash", totalMinor: 3000, count: 1 }, { method: "Card", totalMinor: 1500, count: 2 }]);
+    expect(r.expenses).toHaveLength(3);
+  });
+});
+
+describe("saved records over demo data", () => {
+  it("overrides, deletes and appends by id", () => {
+    const seed = [{ id: "a", v: 1 }, { id: "b", v: 1 }, { id: "c", v: 1 }];
+    expect(mergeSaved(seed, [{ id: "b", v: 2 }, { id: "c", deleted: true }, { id: "d", v: 9 }])).toEqual([{ id: "a", v: 1 }, { id: "b", v: 2 }, { id: "d", v: 9 }]);
+  });
+});

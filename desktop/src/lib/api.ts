@@ -1,6 +1,16 @@
 import type {
   AppSettings,
+  Budget,
+  BudgetMonth,
   Category,
+  CategoryInput,
+  CategoryStat,
+  Income,
+  IncomeInput,
+  IncomeListResult,
+  IncomeQuery,
+  ReportData,
+  VendorStat,
   DashboardSummary,
   DateRange,
   Expense,
@@ -24,7 +34,32 @@ export interface Api {
   setSettings(patch: Partial<AppSettings>): Promise<AppSettings>;
 
   listCategories(): Promise<Category[]>;
+  categoryStats(): Promise<CategoryStat[]>;
+  createCategory(input: CategoryInput): Promise<Category>;
+  /** Rename, recolour or archive. Archived categories stay on past records but can't be picked for new ones. */
+  updateCategory(id: string, patch: Partial<Pick<Category, "name" | "color" | "archived">>): Promise<Category>;
+
   listVendors(): Promise<(Vendor & { receiptCount: number })[]>;
+  vendorStats(range?: { from?: string; to?: string }): Promise<VendorStat[]>;
+  /** Renaming also updates the name shown on that vendor's expenses. */
+  updateVendor(id: string, patch: Partial<Pick<Vendor, "name" | "defaultCategoryId">>): Promise<Vendor>;
+  /** Move every expense from `sourceIds` to `targetId`, then remove the sources. Returns how many expenses moved. */
+  mergeVendors(targetId: string, sourceIds: string[]): Promise<{ moved: number }>;
+  /** Only vendors with no expenses can be deleted. */
+  deleteVendor(id: string): Promise<void>;
+
+  listIncome(query: IncomeQuery): Promise<IncomeListResult>;
+  createIncome(input: IncomeInput): Promise<Income>;
+  updateIncome(id: string, patch: Partial<IncomeInput>): Promise<Income>;
+  deleteIncome(ids: string[]): Promise<Income[]>;
+  restoreIncome(ids: string[]): Promise<void>;
+
+  budgetMonth(month: string): Promise<BudgetMonth>;
+  /** Create or change the monthly limit for a category (or overall when categoryId is null). */
+  setBudget(categoryId: string | null, limitMinor: number): Promise<Budget>;
+  deleteBudget(id: string): Promise<void>;
+
+  report(range: DateRange): Promise<ReportData>;
 
   dashboardSummary(range: DateRange): Promise<DashboardSummary>;
 

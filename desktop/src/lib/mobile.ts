@@ -34,6 +34,7 @@ export type MobileEvent =
   | { kind: "receipt"; receipt: ReceiptSummary }
   | { kind: "quick"; expense: QuickExpense }
   | { kind: "project"; project: Project }
+  | { kind: "referenceChanged" }
   | { kind: "deviceRevoked"; deviceId: string }
   | { kind: "devicesChanged" }
   | { kind: "serverChanged" };

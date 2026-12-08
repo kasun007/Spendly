@@ -254,6 +254,9 @@ pub struct Category {
     pub name: String,
     pub color: String,
     pub kind: String,
+    /** Archived categories stay valid for old records but the phone doesn't offer them. */
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub archived: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -310,6 +313,9 @@ pub enum WsServerMessage {
     QuickStatus { expense: QuickExpense },
     #[serde(rename = "device.revoked")]
     DeviceRevoked,
+    /// Categories or vendors changed on the desktop: refresh them.
+    #[serde(rename = "reference.changed")]
+    ReferenceChanged,
     #[serde(rename = "pong")]
     Pong,
 }
@@ -330,6 +336,7 @@ pub enum MobileEvent {
     Receipt { receipt: ReceiptSummary },
     Quick { expense: QuickExpense },
     Project { project: Project },
+    ReferenceChanged,
     DeviceRevoked { device_id: String },
     DevicesChanged,
     ServerChanged,

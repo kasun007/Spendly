@@ -29,7 +29,10 @@ interface ConnectionCtx {
   lastError: string | null;
   receipts: Record<string, ReceiptSummary>;
   quick: Record<string, QuickExpense>;
+  /** Active expense categories, for pickers. */
   categories: Category[];
+  /** Every category including archived and income ones, for showing names. */
+  allCategories: Category[];
   vendors: Vendor[];
   pairWith: (p: PairingPayload) => Promise<{ ok: true } | { ok: false; error: string }>;
   disconnect: () => Promise<void>;
@@ -55,6 +58,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   const [receipts, setReceipts] = useState<Record<string, ReceiptSummary>>({});
   const [quick, setQuick] = useState<Record<string, QuickExpense>>({});
   const [categories, setCategories] = useState<Category[]>(FALLBACK_CATEGORIES);
+  const [allCategories, setAllCategories] = useState<Category[]>(sharedCategories as Category[]);
   const [vendors, setVendors] = useState<Vendor[]>([]);
 
   const wsRef = useRef<WebSocket | null>(null);
@@ -105,7 +109,10 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
     if (r.body) setReceipts(Object.fromEntries(r.body.map((x) => [x.id, x])));
     if (q.body) setQuick(Object.fromEntries(q.body.map((x) => [x.id, x])));
     if (s.body) setStatus(s.body);
-    if (cats.body) setCategories(cats.body.filter((c) => c.kind === "expense"));
+    if (cats.body) {
+      setAllCategories(cats.body);
+      setCategories(cats.body.filter((c) => c.kind === "expense" && !c.archived));
+    }
     if (vens.body) setVendors(vens.body);
   }, [client]);
 
@@ -169,6 +176,9 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
           break;
         case "quick.status":
           rememberQuick(msg.expense);
+          break;
+        case "reference.changed":
+          void refresh();
           break;
         case "device.revoked":
           void forget("revoked", "This phone was disconnected from the desktop. Pair again to keep sending receipts.");
@@ -253,6 +263,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
     receipts,
     quick,
     categories,
+    allCategories,
     vendors,
     pairWith,
     disconnect: () => forget("unpaired", null),

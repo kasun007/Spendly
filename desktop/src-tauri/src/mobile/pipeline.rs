@@ -129,7 +129,7 @@ async fn run(state: &AppState, id: &str) -> Result<(), ApiError> {
 
     // 3. Extract
     stage(state, id, ReceiptStage::Extracting, None);
-    let known: Vec<String> = state.vendors.iter().map(|v| v.name.clone()).collect();
+    let known: Vec<String> = state.vendors().iter().map(|v| v.name.clone()).collect();
     let extracted = text.as_deref().map(|t| extract_with(t, &known));
     state.store.set_extracted(id, extracted.as_ref())?;
 
@@ -222,7 +222,7 @@ async fn run_tesseract(bin: &Path, img: &Path, psm: &str) -> Result<String, Stri
 /// Re-process receipts waiting for review with the current rules: photos go through OCR again
 /// (so they get every OCR pass), anything else is re-extracted from its stored text.
 pub fn reextract_pending(state: &AppState) {
-    let known: Vec<String> = state.vendors.iter().map(|v| v.name.clone()).collect();
+    let known: Vec<String> = state.vendors().iter().map(|v| v.name.clone()).collect();
     for r in state.store.receipts_in_stage(ReceiptStage::ReadyForReview).unwrap_or_default() {
         if state.tesseract.is_some() && r.mime != "application/pdf" {
             tokio::spawn(process(state.clone(), r.id));

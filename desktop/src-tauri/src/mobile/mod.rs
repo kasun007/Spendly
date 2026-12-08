@@ -43,14 +43,39 @@ pub struct AppState {
     pub desktop_name: String,
     pub app_version: String,
     pub tesseract: Option<PathBuf>,
-    pub categories: Arc<Vec<Category>>,
-    pub vendors: Arc<Vec<Vendor>>,
+    /// The desktop's categories and vendors, as last sent by the UI (starts from shared/data).
+    pub categories: Arc<std::sync::RwLock<Vec<Category>>>,
+    pub vendors: Arc<std::sync::RwLock<Vec<Vendor>>>,
     /// The desktop's saved expenses, for the phone's spending summary (None in tests/examples).
     pub ledger: Option<Arc<crate::ledger::Ledger>>,
     ws_connections: Arc<Mutex<HashMap<String, usize>>>,
 }
 
 impl AppState {
+    pub fn categories(&self) -> Vec<Category> {
+        self.categories.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub fn vendors(&self) -> Vec<Vendor> {
+        self.vendors.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Replace categories and vendors with the desktop's current ones and tell connected phones.
+    pub fn set_reference(&self, categories: Vec<Category>, vendors: Vec<Vendor>) {
+        let changed = {
+            let mut c = self.categories.write().unwrap_or_else(|e| e.into_inner());
+            let mut v = self.vendors.write().unwrap_or_else(|e| e.into_inner());
+            let changed = serde_json::to_string(&*c).ok() != serde_json::to_string(&categories).ok()
+                || serde_json::to_string(&*v).ok() != serde_json::to_string(&vendors).ok();
+            *c = categories;
+            *v = vendors;
+            changed
+        };
+        if changed {
+            let _ = self.events.send(MobileEvent::ReferenceChanged);
+        }
+    }
+
     /// Open (or create) the mobile store under `data_dir`.
     pub fn open(data_dir: &Path, app_version: &str) -> Result<Self, String> {
         std::fs::create_dir_all(data_dir.join("receipts")).map_err(|e| e.to_string())?;
@@ -73,8 +98,8 @@ impl AppState {
             desktop_name: desktop_name(),
             app_version: app_version.to_string(),
             tesseract,
-            categories: Arc::new(serde_json::from_str(CATEGORIES_JSON).expect("shared/data/categories.json is valid")),
-            vendors: Arc::new(serde_json::from_str(VENDORS_JSON).expect("shared/data/vendors.json is valid")),
+            categories: Arc::new(std::sync::RwLock::new(serde_json::from_str(CATEGORIES_JSON).expect("shared/data/categories.json is valid"))),
+            vendors: Arc::new(std::sync::RwLock::new(serde_json::from_str(VENDORS_JSON).expect("shared/data/vendors.json is valid"))),
             ledger: None,
             ws_connections: Arc::new(Mutex::new(HashMap::new())),
         })

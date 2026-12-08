@@ -94,6 +94,12 @@ fn mobile_reopen_receipt(c: Ctl<'_>, id: String) -> Result<(), String> {
     c.reopen_receipt(&id)
 }
 
+/// The UI sends its current categories and vendors so paired phones offer the same ones.
+#[tauri::command]
+fn mobile_set_reference(c: Ctl<'_>, categories: Vec<mobile::types::Category>, vendors: Vec<mobile::types::Vendor>) {
+    c.state.set_reference(categories, vendors);
+}
+
 #[tauri::command]
 fn mobile_projects(c: Ctl<'_>) -> Result<Vec<mobile::ProjectDetail>, String> {
     c.projects()
@@ -230,6 +236,7 @@ pub fn run() {
             mobile_reopen_receipt,
             mobile_resolve_quick,
             mobile_projects,
+            mobile_set_reference,
             ledger_list,
             ledger_put,
             ledger_delete,

@@ -226,6 +226,8 @@ export interface Category {
   name: string;
   color: string;
   kind: "expense" | "income";
+  /** Kept for old records; not offered for new ones. */
+  archived?: boolean;
 }
 
 export interface Vendor {
@@ -243,6 +245,7 @@ export type WsServerMessage =
   | { type: "receipt.status"; receipt: ReceiptSummary }
   | { type: "quick.status"; expense: QuickExpense }
   | { type: "device.revoked" }
+  | { type: "reference.changed" }
   | { type: "pong" };
 
 /* ---------- Errors ---------- */

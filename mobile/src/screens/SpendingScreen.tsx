@@ -39,7 +39,7 @@ export function SpendingScreen(_: TabScreen<"Spending">) {
     return { count: drafts.length + unsent.length, amount };
   }, [conn.quick, items]);
 
-  const categoryName = (id: string) => conn.categories.find((x) => x.id === id);
+  const categoryName = (id: string) => conn.allCategories.find((x) => x.id === id);
 
   return (
     <ScrollView

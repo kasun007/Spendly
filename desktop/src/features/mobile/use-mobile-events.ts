@@ -1,7 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { toast } from "sonner";
+import { invoke } from "@tauri-apps/api/core";
 import { isTauri, type MobileEvent } from "@/lib/mobile";
+import { useCategories, useVendors } from "@/lib/queries";
 import { formatMoney } from "@/lib/money";
 
 /**
@@ -10,6 +12,17 @@ import { formatMoney } from "@/lib/money";
  */
 export function useMobileEvents() {
   const qc = useQueryClient();
+  const { data: categories } = useCategories();
+  const { data: vendors } = useVendors();
+
+  // Keep paired phones offering the same categories and vendors as this desktop.
+  useEffect(() => {
+    if (!isTauri() || !categories || !vendors) return;
+    void invoke("mobile_set_reference", {
+      categories: categories.map((c) => ({ id: c.id, name: c.name, color: c.color, kind: c.kind, archived: !!c.archived })),
+      vendors: vendors.map((v) => ({ id: v.id, name: v.name, defaultCategoryId: v.defaultCategoryId })),
+    }).catch(() => {});
+  }, [categories, vendors]);
 
   useEffect(() => {
     if (!isTauri()) return;

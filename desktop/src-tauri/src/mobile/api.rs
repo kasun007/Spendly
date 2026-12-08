@@ -292,7 +292,7 @@ fn validate_quick(s: &AppState, q: &QuickExpenseRequest) -> ApiResult<()> {
     if vendor.is_empty() || vendor.chars().count() > 120 {
         return bad("vendor is required (up to 120 characters).");
     }
-    if !s.categories.iter().any(|c| c.id == q.category_id && c.kind == "expense") {
+    if !s.categories().iter().any(|c| c.id == q.category_id && c.kind == "expense") {
         return bad("Unknown categoryId.");
     }
     if !PAYMENT_METHODS.contains(&q.payment_method.as_str()) {
@@ -389,11 +389,11 @@ async fn summary(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<Json<su
 /* ---------- Reference data ---------- */
 
 async fn categories(State(s): State<AppState>, _d: AuthDevice) -> Json<Vec<Category>> {
-    Json(s.categories.as_ref().clone())
+    Json(s.categories())
 }
 
 async fn vendors(State(s): State<AppState>, _d: AuthDevice) -> Json<Vec<Vendor>> {
-    Json(s.vendors.as_ref().clone())
+    Json(s.vendors())
 }
 
 /* ---------- WebSocket ---------- */
@@ -448,6 +448,7 @@ async fn ws_session(s: AppState, mut socket: WebSocket) {
                 let out = match event {
                     Ok(MobileEvent::Receipt { receipt }) if receipt.device_id == device.id => Some(WsServerMessage::ReceiptStatus { receipt }),
                     Ok(MobileEvent::Quick { expense }) if expense.device_id == device.id => Some(WsServerMessage::QuickStatus { expense }),
+                    Ok(MobileEvent::ReferenceChanged) => Some(WsServerMessage::ReferenceChanged),
                     Ok(MobileEvent::DeviceRevoked { device_id }) if device_id == device.id => {
                         let _ = socket.send(ws_text(&WsServerMessage::DeviceRevoked)).await;
                         close(&mut socket, 4403, "revoked").await;

@@ -382,3 +382,36 @@ async fn summary_reads_the_desktop_ledger() {
     assert_eq!(body["expenseCount"], 1);
     assert_eq!(body["days"].as_array().unwrap().len(), 14);
 }
+
+#[tokio::test]
+async fn desktop_categories_and_vendors_reach_the_phone() {
+    use spendly_lib::mobile::types::{Category, Vendor};
+    let ctx = setup();
+    let token = pair(&ctx, "phone-ref").await;
+    let mut events = ctx.state.events.subscribe();
+    let cat = |id: &str, archived: bool| Category { id: id.into(), name: id.into(), color: "#000000".into(), kind: "expense".into(), archived };
+    ctx.state.set_reference(vec![cat("cat-pets", false), cat("cat-old", true)], vec![Vendor { id: "v1".into(), name: "Pet Corner".into(), default_category_id: Some("cat-pets".into()) }]);
+    assert!(matches!(events.try_recv(), Ok(spendly_lib::mobile::types::MobileEvent::ReferenceChanged)));
+
+    let (_, cats) = send(&ctx.app, get("/api/v1/categories", Some(&token))).await;
+    assert_eq!(cats.as_array().unwrap().len(), 2);
+    assert_eq!(cats[1]["archived"], true);
+    let (_, vendors) = send(&ctx.app, get("/api/v1/vendors", Some(&token))).await;
+    assert_eq!(vendors[0]["name"], "Pet Corner");
+
+    let quick = |cat: &str| {
+        json_req(
+            Method::POST,
+            "/api/v1/expenses/quick",
+            Some(&token),
+            json!({ "clientId": format!("q-{cat}"), "amountMinor": 500, "currency": "LKR", "date": "2026-12-08", "vendor": "Pet Corner", "categoryId": cat, "paymentMethod": "Cash" }),
+        )
+    };
+    assert_eq!(send(&ctx.app, quick("cat-pets")).await.0, StatusCode::CREATED, "a new desktop category is accepted");
+    assert_eq!(send(&ctx.app, quick("cat-food")).await.0, StatusCode::BAD_REQUEST, "categories no longer on the desktop are rejected");
+
+    // Sending the same lists again doesn't notify phones.
+    while events.try_recv().is_ok() {}
+    ctx.state.set_reference(vec![cat("cat-pets", false), cat("cat-old", true)], vec![Vendor { id: "v1".into(), name: "Pet Corner".into(), default_category_id: Some("cat-pets".into()) }]);
+    assert!(events.try_recv().is_err());
+}

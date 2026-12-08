@@ -5,10 +5,10 @@ import { formatMoney, timeAgo, type QueueItem } from "../lib/core";
 import { useConnection } from "../lib/connection";
 import { useQueue } from "../lib/queue";
 import { space, useColors } from "../lib/theme";
-import type { TabScreen } from "../navigation";
+import type { RootScreen } from "../navigation";
 
 /** Screen 6: everything captured on this phone that hasn't been confirmed by the desktop yet. */
-export function UploadQueueScreen({ navigation }: TabScreen<"Queue">) {
+export function UploadQueueScreen({ navigation }: RootScreen<"Queue">) {
   const conn = useConnection();
   const { items, progress, retryNow, discard, prefs } = useQueue();
   const open = items.filter((i) => i.state !== "acknowledged");
@@ -19,7 +19,9 @@ export function UploadQueueScreen({ navigation }: TabScreen<"Queue">) {
       "Delete from this phone?",
       item.kind === "receipt"
         ? "This photo hasn't reached your desktop yet. Deleting it removes it permanently."
-        : "This quick expense hasn't reached your desktop yet. Deleting it removes it permanently.",
+        : item.kind === "project"
+          ? "These project details haven't reached your desktop yet. Push the project again to resend them."
+          : "This expense hasn't reached your desktop yet. Deleting it removes it permanently.",
       [
         { text: "Keep", style: "cancel" },
         { text: "Delete", style: "destructive", onPress: () => discard(item.uploadId) },
@@ -78,7 +80,12 @@ function QueueRow({
   onDiscard: () => void;
 }) {
   const c = useColors();
-  const title = item.kind === "receipt" ? (item.note ?? "Receipt photo") : `${item.body.vendor} · ${formatMoney(item.body.amountMinor, item.body.currency)}`;
+  const title =
+    item.kind === "receipt"
+      ? (item.note ?? "Receipt photo")
+      : item.kind === "project"
+        ? `Project: ${item.body.name}`
+        : `${item.body.vendor} · ${formatMoney(item.body.amountMinor, item.body.currency)}`;
   return (
     <Card onPress={onOpen} accessibilityLabel={title}>
       <Row style={{ alignItems: "flex-start", gap: space.md }}>
@@ -86,7 +93,7 @@ function QueueRow({
           <Image source={{ uri: item.fileUri }} style={{ width: 48, height: 64, borderRadius: 6, backgroundColor: c.muted }} accessibilityIgnoresInvertColors />
         ) : (
           <View style={{ width: 48, height: 64, borderRadius: 6, backgroundColor: c.muted, alignItems: "center", justifyContent: "center" }}>
-            <Feather name={item.kind === "quick" ? "edit-3" : "file"} size={20} color={c.textMuted} />
+            <Feather name={item.kind === "quick" ? "edit-3" : item.kind === "project" ? "folder" : "file"} size={20} color={c.textMuted} />
           </View>
         )}
         <View style={{ flex: 1, gap: 6 }}>
@@ -96,7 +103,7 @@ function QueueRow({
           <Row>
             <QueueBadge state={item.state} />
             <T size={12} color="textMuted">
-              {item.kind === "quick" ? "Quick expense · " : ""}
+              {item.kind === "quick" ? (item.body.projectId ? "Project expense · " : "Expense · ") : item.kind === "project" ? "Project details · " : ""}
               {timeAgo(item.capturedAt)}
               {item.attempts > 0 ? ` · ${item.attempts} attempt${item.attempts === 1 ? "" : "s"}` : ""}
             </T>

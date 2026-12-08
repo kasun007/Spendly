@@ -1,7 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
-import type { QueueItem } from "./core";
+import type { LocalProject, ProjectExpense, QueueItem } from "./core";
+import type { SummaryResponse } from "../../../shared/src/mobile-api";
 
 /**
  * Secrets (device token) live in SecureStore (Keychain / Keystore), readable only while the
@@ -15,6 +16,8 @@ const K = {
   deviceId: "spendly.deviceId",
   queue: "spendly.queue.v1",
   settings: "spendly.settings",
+  projects: "spendly.projects.v1",
+  summary: "spendly.summary.v1",
 };
 
 export interface SavedConnection {
@@ -70,4 +73,25 @@ export const storage = {
     return { autoUpload: true, ...(raw ? JSON.parse(raw) : {}) };
   },
   setPrefs: (p: AppPrefs) => AsyncStorage.setItem(K.settings, JSON.stringify(p)),
+
+  async loadProjects(): Promise<{ projects: LocalProject[]; expenses: ProjectExpense[] }> {
+    try {
+      const raw = await AsyncStorage.getItem(K.projects);
+      const v = raw ? JSON.parse(raw) : null;
+      return { projects: v?.projects ?? [], expenses: v?.expenses ?? [] };
+    } catch {
+      return { projects: [], expenses: [] };
+    }
+  },
+  saveProjects: (data: { projects: LocalProject[]; expenses: ProjectExpense[] }) => AsyncStorage.setItem(K.projects, JSON.stringify(data)),
+
+  async loadSummary(): Promise<SummaryResponse | null> {
+    try {
+      const raw = await AsyncStorage.getItem(K.summary);
+      return raw ? (JSON.parse(raw) as SummaryResponse) : null;
+    } catch {
+      return null;
+    }
+  },
+  saveSummary: (s: SummaryResponse) => AsyncStorage.setItem(K.summary, JSON.stringify(s)),
 };

@@ -1,19 +1,26 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { PAYMENT_METHODS, type PaymentMethod } from "../../../shared/src/mobile-api";
 import { Button, Chip, Field, Notice, T } from "../components/ui";
 import { formatDate, formatMoney, parseDate, parseMoney, todayIso } from "../lib/core";
 import { useConnection } from "../lib/connection";
+import { useProjects } from "../lib/projects";
 import { useQueue } from "../lib/queue";
 import { space, useColors } from "../lib/theme";
 import type { RootScreen } from "../navigation";
 
 /** Screen 8: record an expense without a receipt. It becomes a draft on the desktop. */
-export function QuickExpenseScreen({ navigation }: RootScreen<"QuickExpense">) {
+export function QuickExpenseScreen({ navigation, route }: RootScreen<"QuickExpense">) {
   const c = useColors();
   const conn = useConnection();
   const { enqueueQuick } = useQueue();
+  const { projects, addExpense } = useProjects();
+  const project = route.params?.projectId ? projects.find((p) => p.clientId === route.params?.projectId) : undefined;
+
+  useLayoutEffect(() => {
+    if (project) navigation.setOptions({ title: `Add to ${project.name}` });
+  }, [navigation, project]);
   const [amount, setAmount] = useState("");
   const [vendor, setVendor] = useState("");
   const [date, setDate] = useState(formatDate(todayIso()));
@@ -42,6 +49,21 @@ export function QuickExpenseScreen({ navigation }: RootScreen<"QuickExpense">) {
     setTouched(true);
     if (!valid) return;
     setSaving(true);
+    if (project) {
+      // Project expenses stay on this phone until the project is pushed.
+      addExpense(project.clientId, {
+        amountMinor: amountMinor!,
+        currency: "LKR",
+        date: isoDate!,
+        vendor: vendor.trim(),
+        categoryId,
+        paymentMethod: payment,
+        note: note.trim() || undefined,
+      });
+      setSaving(false);
+      navigation.goBack();
+      return;
+    }
     await enqueueQuick({
       amountMinor: amountMinor!,
       currency: "LKR",
@@ -66,7 +88,9 @@ export function QuickExpenseScreen({ navigation }: RootScreen<"QuickExpense">) {
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg }} keyboardShouldPersistTaps="handled">
           <Notice tone="info">
-            {conn.phase === "online"
+            {project
+              ? `Added to ${project.name} on this phone. Push the project when you're ready to send it to your desktop.`
+              : conn.phase === "online"
               ? "This goes to your desktop for approval. It appears in your expenses once you approve it there."
               : "Your desktop isn’t reachable right now. The expense is kept on this phone and sent automatically when it is, then you approve it on the desktop."}
           </Notice>
@@ -126,7 +150,13 @@ export function QuickExpenseScreen({ navigation }: RootScreen<"QuickExpense">) {
           <Field label="Date" value={date} onChangeText={setDate} placeholder="DD/MM/YYYY" keyboardType="numbers-and-punctuation" error={touched ? errors.date : null} />
           <Field label="Note (optional)" value={note} onChangeText={setNote} multiline maxLength={500} />
 
-          <Button title={conn.phase === "online" ? "Send for approval" : "Save and send later"} icon="send" kind="brand" loading={saving} onPress={() => void submit()} />
+          <Button
+            title={project ? "Add to project" : conn.phase === "online" ? "Send for approval" : "Save and send later"}
+            icon={project ? "folder-plus" : "send"}
+            kind="brand"
+            loading={saving}
+            onPress={() => void submit()}
+          />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

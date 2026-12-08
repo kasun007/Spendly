@@ -1,13 +1,14 @@
 import { Feather } from "@expo/vector-icons";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { DarkTheme, DefaultTheme, NavigationContainer, type Theme } from "@react-navigation/native";
-import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { createNativeStackNavigator, type NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useState } from "react";
-import { View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { BrandSplash, Logo } from "./src/components/BrandSplash";
 import { ConnectionProvider, useConnection } from "./src/lib/connection";
+import { ProjectsProvider } from "./src/lib/projects";
 import { QueueProvider, useQueue } from "./src/lib/queue";
 import { isDarkScheme, useColors } from "./src/lib/theme";
 import type { RootStackParamList, TabParamList } from "./src/navigation";
@@ -19,7 +20,11 @@ import { PreviewScreen } from "./src/screens/PreviewScreen";
 import { ProcessingStatusScreen } from "./src/screens/ProcessingStatusScreen";
 import { QRScannerScreen } from "./src/screens/QRScannerScreen";
 import { QuickExpenseScreen } from "./src/screens/QuickExpenseScreen";
+import { ProjectFormScreen } from "./src/screens/ProjectFormScreen";
+import { ProjectScreen } from "./src/screens/ProjectScreen";
+import { ProjectsScreen } from "./src/screens/ProjectsScreen";
 import { SettingsScreen } from "./src/screens/SettingsScreen";
+import { SpendingScreen } from "./src/screens/SpendingScreen";
 import { UploadQueueScreen } from "./src/screens/UploadQueueScreen";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -39,14 +44,36 @@ function Tabs() {
         tabBarInactiveTintColor: c.textMuted,
         tabBarStyle: { backgroundColor: c.card, borderTopColor: c.border },
         tabBarIcon: ({ color, size }) => {
-          const icon = { Home: "home", Queue: "upload-cloud", History: "clock", Settings: "settings" } as const;
+          const icon = { Home: "home", Spending: "bar-chart-2", Projects: "folder", History: "clock", Settings: "settings" } as const;
           return <Feather name={icon[route.name]} size={size - 2} color={color} />;
         },
       })}
     >
-      <Tab.Screen name="Home" component={HomeScreen} options={{ title: "Spendly", headerTitle: () => <Logo width={112} /> }} />
-      <Tab.Screen name="Queue" component={UploadQueueScreen} options={{ title: "Upload queue", tabBarLabel: "Queue", tabBarBadge: open || undefined }} />
-      <Tab.Screen name="History" component={HistoryScreen} />
+      <Tab.Screen
+        name="Home"
+        component={HomeScreen}
+        options={{ title: "Spendly", headerTitle: () => <Logo width={112} />, tabBarBadge: open || undefined, tabBarBadgeStyle: { fontSize: 10 } }}
+      />
+      <Tab.Screen name="Spending" component={SpendingScreen} />
+      <Tab.Screen name="Projects" component={ProjectsScreen} />
+      <Tab.Screen
+        name="History"
+        component={HistoryScreen}
+        options={({ navigation }) => ({
+          headerRight: () => (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={open ? `Upload queue, ${open} waiting` : "Upload queue"}
+              hitSlop={10}
+              style={{ marginRight: 16, flexDirection: "row", alignItems: "center", gap: 4 }}
+              onPress={() => navigation.getParent<NativeStackNavigationProp<RootStackParamList>>()?.navigate("Queue")}
+            >
+              <Feather name="upload-cloud" size={20} color={c.brand} />
+              {open > 0 && <Text style={{ color: c.brand, fontWeight: "600" }}>{open}</Text>}
+            </Pressable>
+          ),
+        })}
+      />
       <Tab.Screen name="Settings" component={SettingsScreen} />
     </Tab.Navigator>
   );
@@ -75,6 +102,9 @@ function Root() {
         <Stack.Screen name="Preview" component={PreviewScreen} options={{ title: "Crop and send" }} />
         <Stack.Screen name="ProcessingStatus" component={ProcessingStatusScreen} options={{ title: "Status" }} />
         <Stack.Screen name="QuickExpense" component={QuickExpenseScreen} options={{ title: "Add expense", presentation: "modal" }} />
+        <Stack.Screen name="Queue" component={UploadQueueScreen} options={{ title: "Upload queue" }} />
+        <Stack.Screen name="Project" component={ProjectScreen} options={{ title: "Project" }} />
+        <Stack.Screen name="ProjectForm" component={ProjectFormScreen} options={({ route }) => ({ title: route.params.clientId ? "Edit project" : "New project", presentation: "modal" })} />
       </Stack.Navigator>
     </NavigationContainer>
   );
@@ -98,8 +128,10 @@ export default function App() {
     <SafeAreaProvider>
       <ConnectionProvider>
         <QueueProvider>
-          <StatusBar style="auto" />
-          <WithSplash />
+          <ProjectsProvider>
+            <StatusBar style="auto" />
+            <WithSplash />
+          </ProjectsProvider>
         </QueueProvider>
       </ConnectionProvider>
     </SafeAreaProvider>

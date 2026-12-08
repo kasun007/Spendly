@@ -147,6 +147,8 @@ export interface QueuedQuick {
     categoryId: string;
     paymentMethod: "Cash" | "Card" | "Bank transfer" | "Cheque";
     note?: string;
+    /** clientId of the phone project this expense belongs to. */
+    projectId?: string | null;
   };
   capturedAt: string;
   state: QueueState;
@@ -156,7 +158,19 @@ export interface QueuedQuick {
   serverId: string | null;
 }
 
-export type QueueItem = QueuedReceipt | QueuedQuick;
+/** Create or update a project on the desktop (idempotent by clientId). */
+export interface QueuedProject {
+  kind: "project";
+  uploadId: string;
+  body: { clientId: string; name: string; budgetMinor: number | null; note: string | null };
+  capturedAt: string;
+  state: QueueState;
+  attempts: number;
+  nextAttemptAt: number;
+  lastError: string | null;
+}
+
+export type QueueItem = QueuedReceipt | QueuedQuick | QueuedProject;
 
 /** Items the processor should attempt now, oldest first. */
 export function dueItems(items: QueueItem[], now = Date.now()): QueueItem[] {
@@ -174,4 +188,118 @@ export function applyFailure(item: QueueItem, outcome: Exclude<UploadOutcome, "a
   if (outcome === "fail") return { ...item, state: "failed", lastError: message };
   const attempts = item.attempts + 1;
   return { ...item, state: "pending_sync", attempts, nextAttemptAt: now + backoffMs(attempts), lastError: message };
+}
+
+/* ---------- Projects ---------- */
+
+export interface LocalProject {
+  clientId: string;
+  name: string;
+  budgetMinor: number | null;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** Last time it was sent to the desktop; null = never. */
+  pushedAt: string | null;
+}
+
+/** An expense recorded in a project. It stays on the phone until the project is pushed. */
+export interface ProjectExpense {
+  clientId: string;
+  projectId: string;
+  amountMinor: number;
+  currency: string;
+  date: string;
+  vendor: string;
+  categoryId: string;
+  paymentMethod: "Cash" | "Card" | "Bank transfer" | "Cheque";
+  note?: string;
+  createdAt: string;
+  /** Handed to the upload queue by a push. */
+  pushed: boolean;
+}
+
+/** Where a project expense is on its way to becoming a desktop expense. */
+export type ProjectExpenseStatus = "local" | "sending" | "failed" | "waiting" | "approved" | "discarded";
+
+export function projectExpenseStatus(
+  e: ProjectExpense,
+  queued: Pick<QueueItem, "uploadId" | "state">[],
+  desktop: { clientId: string; status: string }[],
+): ProjectExpenseStatus {
+  if (!e.pushed) return "local";
+  const d = desktop.find((x) => x.clientId === e.clientId);
+  if (d) return d.status === "accepted" ? "approved" : d.status === "discarded" ? "discarded" : "waiting";
+  const q = queued.find((x) => x.uploadId === e.clientId);
+  if (q?.state === "failed") return "failed";
+  if (q?.state === "acknowledged") return "waiting";
+  return "sending";
+}
+
+export interface ProjectTotals {
+  totalMinor: number;
+  count: number;
+  /** Not pushed yet. */
+  localCount: number;
+  approvedMinor: number;
+  /** Discarded on the desktop: not counted in the total. */
+  discardedCount: number;
+  /** Share of the budget used, 0..∞ (null without a budget). */
+  budgetUsed: number | null;
+}
+
+export function projectTotals(project: Pick<LocalProject, "budgetMinor">, expenses: ProjectExpense[], statusOf: (e: ProjectExpense) => ProjectExpenseStatus): ProjectTotals {
+  let totalMinor = 0;
+  let approvedMinor = 0;
+  let localCount = 0;
+  let discardedCount = 0;
+  for (const e of expenses) {
+    const s = statusOf(e);
+    if (s === "discarded") {
+      discardedCount += 1;
+      continue;
+    }
+    totalMinor += e.amountMinor;
+    if (s === "approved") approvedMinor += e.amountMinor;
+    if (s === "local") localCount += 1;
+  }
+  return {
+    totalMinor,
+    count: expenses.length - discardedCount,
+    localCount,
+    approvedMinor,
+    discardedCount,
+    budgetUsed: project.budgetMinor ? totalMinor / project.budgetMinor : null,
+  };
+}
+
+/** Whether a push has something to send: new expenses, or project details changed since the last push. */
+export const needsPush = (p: LocalProject, expenses: ProjectExpense[]) =>
+  p.pushedAt === null || p.updatedAt > p.pushedAt || expenses.some((e) => !e.pushed);
+
+/* ---------- Spending summary ---------- */
+
+/** Percent change, or null when there's nothing to compare with. */
+export function changePct(current: number, previous: number): number | null {
+  if (previous === 0) return null;
+  return ((current - previous) / previous) * 100;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** Short bar label for a summary bucket starting on `iso` ("Mon 8", "1 Dec", "Dec"). */
+export function bucketLabel(iso: string, kind: "day" | "week" | "month"): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  if (kind === "month") return MONTHS[m - 1];
+  if (kind === "week") return `${d} ${MONTHS[m - 1]}`;
+  return `${WEEKDAYS[new Date(y, m - 1, d).getDay()]} ${d}`;
+}
+
+/** Compact money for chart labels: "1.2K", "85K", "1.1M". */
+export function compactMoney(minor: number): string {
+  const v = minor / 100;
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(v >= 10_000_000 ? 0 : 1)}M`;
+  if (v >= 1_000) return `${(v / 1_000).toFixed(v >= 10_000 ? 0 : 1)}K`;
+  return String(Math.round(v));
 }

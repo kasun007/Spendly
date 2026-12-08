@@ -4,6 +4,7 @@ import { Card, ConnectionPill, EmptyState, Notice, ProgressBar, Row, Screen, Sta
 import { formatMoney, timeAgo } from "../lib/core";
 import { useConnection } from "../lib/connection";
 import { useQueue } from "../lib/queue";
+import { useSummary } from "../lib/summary";
 import { radius, space, useColors } from "../lib/theme";
 import type { TabScreen } from "../navigation";
 
@@ -48,6 +49,8 @@ export function HomeScreen({ navigation }: TabScreen<"Home">) {
         </T>
       </Pressable>
 
+      <MonthCard onPress={() => navigation.navigate("Tabs", { screen: "Spending" })} />
+
       <Card onPress={() => navigation.navigate("QuickExpense")} accessibilityLabel="Add an expense">
         <Row>
           <Feather name="plus-circle" size={20} color={c.text} />
@@ -62,7 +65,7 @@ export function HomeScreen({ navigation }: TabScreen<"Home">) {
       </Card>
 
       {(pending > 0 || uploading || failed > 0) && (
-        <Card onPress={() => navigation.navigate("Tabs", { screen: "Queue" })} accessibilityLabel="Open upload queue">
+        <Card onPress={() => navigation.navigate("Queue")} accessibilityLabel="Open upload queue">
           <Row style={{ justifyContent: "space-between" }}>
             <T weight="600">Upload queue</T>
             <Feather name="chevron-right" size={18} color={c.textMuted} />
@@ -102,5 +105,30 @@ export function HomeScreen({ navigation }: TabScreen<"Home">) {
         )}
       </View>
     </Screen>
+  );
+}
+
+/** This month's spending at a glance; opens the Spending tab. */
+function MonthCard({ onPress }: { onPress: () => void }) {
+  const c = useColors();
+  const { summary } = useSummary();
+  if (!summary || summary.expenseCount === 0) return null;
+  return (
+    <Card onPress={onPress} accessibilityLabel={`Spent this month: ${formatMoney(summary.month.totalMinor, summary.currency)}. Open spending.`}>
+      <Row style={{ justifyContent: "space-between" }}>
+        <View style={{ gap: 2 }}>
+          <T size={13} color="textMuted">
+            Spent this month
+          </T>
+          <T size={20} weight="600">
+            {formatMoney(summary.month.totalMinor, summary.currency)}
+          </T>
+          <T size={12} color="textMuted">
+            {`Today ${formatMoney(summary.today.totalMinor, summary.currency)} · this week ${formatMoney(summary.week.totalMinor, summary.currency)}`}
+          </T>
+        </View>
+        <Feather name="bar-chart-2" size={20} color={c.textMuted} />
+      </Row>
+    </Card>
   );
 }

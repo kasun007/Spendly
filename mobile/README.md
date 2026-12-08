@@ -43,6 +43,8 @@ The APK is signed with the Expo template's debug key, which is fine for your own
 | Processing status | `src/screens/ProcessingStatusScreen.tsx` |
 | Quick expense | `src/screens/QuickExpenseScreen.tsx` |
 | History | `src/screens/HistoryScreen.tsx` |
+| Spending (daily / weekly / monthly) | `src/screens/SpendingScreen.tsx` |
+| Projects, project, new/edit project | `src/screens/ProjectsScreen.tsx`, `ProjectScreen.tsx`, `ProjectFormScreen.tsx` |
 | Settings | `src/screens/SettingsScreen.tsx` |
 
 ## How it works

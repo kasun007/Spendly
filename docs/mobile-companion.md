@@ -72,6 +72,9 @@ Base: `http://<host>:<port>/api/v1`. All bodies are JSON except the upload. Erro
 | GET | `/receipts/{id}/status` | token | One receipt's stage, details and extracted summary |
 | POST | `/expenses/quick` | token | Create a **draft** on the desktop. `clientId` is the idempotency key |
 | GET | `/expenses/quick` | token | This device's quick expenses with their desktop status |
+| POST | `/projects` | token | Create or update a phone project (`clientId` is the key). Quick expenses may carry `projectId` |
+| GET | `/projects` | token | This device's projects |
+| GET | `/summary` | token | Spending today / this week / this month (like-for-like comparison, top categories) and the last 14 days, 8 weeks and 6 months, from the desktop's saved expenses |
 | GET | `/categories` | token | Expense categories |
 | GET | `/vendors` | token | Known vendors |
 | GET | `/ws` | first message | WebSocket. The client must send `{"type":"auth","token":"…"}` within 5 seconds |
@@ -125,6 +128,11 @@ Base: `http://<host>:<port>/api/v1`. All bodies are JSON except the upload. Erro
 | 8 | Quick expense | Amount, vendor, category, payment, note. Saved as a desktop draft, and queued if offline |
 | 9 | History | Receipts and quick expenses sent from this phone, with their desktop status |
 | 10 | Settings | Desktop details, auto-upload on/off, retry now, disconnect (forget token) |
+
+### Spending and projects
+
+- **Spending** tab: daily, weekly and monthly totals from `GET /summary`, cached on the phone for offline viewing. Expenses still waiting to be sent or approved are listed separately, never mixed into the totals.
+- **Projects** tab: projects (name, optional budget, note) and their expenses live on the phone and work offline. **Push to desktop** queues the project, then its unsent expenses (each with its own `clientId`, so pushing again never duplicates). The desktop's **Projects** page approves them one by one or all at once; approved expenses keep the project name.
 
 ### Offline queue
 

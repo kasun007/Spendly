@@ -1,7 +1,18 @@
 import * as Crypto from "expo-crypto";
 import { Directory, File, Paths } from "expo-file-system";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { applyFailure, classifyResult, dueItems, recoverInterrupted, type QueueItem, type QueuedQuick, type QueuedReceipt } from "./core";
+import {
+  applyFailure,
+  classifyResult,
+  dueItems,
+  recoverInterrupted,
+  type LocalProject,
+  type ProjectExpense,
+  type QueueItem,
+  type QueuedProject,
+  type QueuedQuick,
+  type QueuedReceipt,
+} from "./core";
 import { useConnection } from "./connection";
 import { storage, type AppPrefs } from "./storage";
 
@@ -19,6 +30,8 @@ interface QueueCtx {
   setPrefs: (p: AppPrefs) => void;
   enqueueReceipt: (src: { uri: string; width: number; height: number; note: string | null }) => Promise<string>;
   enqueueQuick: (body: Omit<QueuedQuick["body"], "clientId">) => Promise<string>;
+  /** Queue a project and its unsent expenses in one go (project first). Returns how many expenses were queued. */
+  enqueueProjectPush: (project: LocalProject, expenses: ProjectExpense[]) => number;
   retryNow: (uploadId?: string) => void;
   discard: (uploadId: string) => void;
 }
@@ -106,6 +119,18 @@ export function QueueProvider({ children }: { children: ReactNode }) {
             break;
           } else {
             patch(item.uploadId, (i) => applyFailure(i, outcome === "ack" ? "retry" : outcome, res.error ?? "Upload failed."));
+          }
+        } else if (item.kind === "project") {
+          const res = await conn.client.pushProject(item.body);
+          const outcome = classifyResult(res.status);
+          if (outcome === "ack") {
+            patch(item.uploadId, (i) => ({ ...i, state: "acknowledged", lastError: null }));
+          } else if (outcome === "unauthorized") {
+            patch(item.uploadId, (i) => ({ ...i, state: "pending_sync" }));
+            conn.markUnauthorized();
+            break;
+          } else {
+            patch(item.uploadId, (i) => applyFailure(i, outcome, res.error ?? "Couldn't send the project."));
           }
         } else {
           const res = await conn.client.createQuick(item.body);
@@ -195,6 +220,56 @@ export function QueueProvider({ children }: { children: ReactNode }) {
     [commit, process],
   );
 
+  const enqueueProjectPush = useCallback<QueueCtx["enqueueProjectPush"]>(
+    (project, expenses) => {
+      const t = Date.now();
+      const existing = new Set(itemsRef.current.map((i) => i.uploadId));
+      const projectItem: QueuedProject = {
+        kind: "project",
+        uploadId: `project-${project.clientId}-${t}`,
+        body: { clientId: project.clientId, name: project.name, budgetMinor: project.budgetMinor, note: project.note },
+        capturedAt: new Date(t).toISOString(),
+        state: "pending_sync",
+        attempts: 0,
+        nextAttemptAt: 0,
+        lastError: null,
+      };
+      // Expenses carry their own clientId, so a repeated push never sends one twice.
+      const expenseItems: QueuedQuick[] = expenses
+        .filter((e) => !existing.has(e.clientId))
+        .map((e, i) => ({
+          kind: "quick",
+          uploadId: e.clientId,
+          body: {
+            clientId: e.clientId,
+            amountMinor: e.amountMinor,
+            currency: e.currency,
+            date: e.date,
+            vendor: e.vendor,
+            categoryId: e.categoryId,
+            paymentMethod: e.paymentMethod,
+            note: e.note,
+            projectId: project.clientId,
+          },
+          // Just after the project, so the desktop learns its name first.
+          capturedAt: new Date(t + 1 + i).toISOString(),
+          state: "pending_sync",
+          attempts: 0,
+          nextAttemptAt: 0,
+          lastError: null,
+          serverId: null,
+        }));
+      // An unsent older update of the same project is superseded by this one.
+      const kept = itemsRef.current.filter(
+        (i) => !(i.kind === "project" && i.body.clientId === project.clientId && i.state !== "uploading" && i.state !== "acknowledged"),
+      );
+      commit([projectItem, ...expenseItems, ...kept]);
+      setTimeout(() => void process(), 0);
+      return expenseItems.length;
+    },
+    [commit, process],
+  );
+
   const retryNow = useCallback(
     (uploadId?: string) => {
       commit(
@@ -230,7 +305,7 @@ export function QueueProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <Ctx.Provider value={{ items, progress, prefs, setPrefs, enqueueReceipt, enqueueQuick, retryNow, discard }}>{children}</Ctx.Provider>
+    <Ctx.Provider value={{ items, progress, prefs, setPrefs, enqueueReceipt, enqueueQuick, enqueueProjectPush, retryNow, discard }}>{children}</Ctx.Provider>
   );
 }
 

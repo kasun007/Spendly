@@ -4,11 +4,14 @@ import type {
   Category,
   PairRequest,
   PairResponse,
+  ProjectRequest,
+  ProjectResponse,
   QuickExpense,
   QuickExpenseRequest,
   QuickExpenseResponse,
   ReceiptSummary,
   StatusResponse,
+  SummaryResponse,
   UploadResponse,
   Vendor,
 } from "../../../shared/src/mobile-api";
@@ -95,6 +98,14 @@ export class DesktopClient {
   quickList = () => request<QuickExpense[]>(`${this.base}/expenses/quick`, { headers: this.auth() });
   categories = () => request<Category[]>(`${this.base}/categories`, { headers: this.auth() });
   vendors = () => request<Vendor[]>(`${this.base}/vendors`, { headers: this.auth() });
+  summary = () => request<SummaryResponse>(`${this.base}/summary`, { headers: this.auth() });
+
+  pushProject = (body: ProjectRequest) =>
+    request<ProjectResponse>(`${this.base}/projects`, {
+      method: "POST",
+      headers: this.auth({ "content-type": "application/json" }),
+      body: JSON.stringify(body),
+    });
 
   createQuick = (body: QuickExpenseRequest) =>
     request<QuickExpenseResponse>(`${this.base}/expenses/quick`, {

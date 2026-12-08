@@ -304,3 +304,81 @@ async fn reference_data_and_unknown_routes() {
     assert_eq!(s, StatusCode::NOT_FOUND);
     assert_eq!(e["error"]["code"], "not_found");
 }
+
+#[tokio::test]
+async fn projects_are_upserted_and_link_expenses() {
+    let ctx = setup();
+    let token = pair(&ctx, "phone-proj").await;
+    let push = |body: Value| json_req(Method::POST, "/api/v1/projects", Some(&token), body);
+
+    let (status, body) = send(&ctx.app, push(json!({ "clientId": "proj-1", "name": "  House   paint ", "budgetMinor": 5_000_000 }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["project"]["name"], "House paint");
+    assert_eq!(body["created"], true);
+    let id = body["project"]["id"].as_str().unwrap().to_string();
+
+    // Pushing again updates the same project instead of duplicating it.
+    let (status, body) = send(&ctx.app, push(json!({ "clientId": "proj-1", "name": "House painting", "note": "Ground floor" }))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!((body["project"]["id"].as_str(), body["created"].as_bool()), (Some(id.as_str()), Some(false)));
+    assert_eq!(body["project"]["budgetMinor"], Value::Null);
+
+    for bad in [json!({ "clientId": "p 2", "name": "x" }), json!({ "clientId": "p2", "name": "   " }), json!({ "clientId": "p2", "name": "x", "budgetMinor": 0 })] {
+        assert_eq!(send(&ctx.app, push(bad.clone())).await.0, StatusCode::BAD_REQUEST, "{bad}");
+    }
+
+    let expense = |client: &str, project: Option<&str>| {
+        json_req(
+            Method::POST,
+            "/api/v1/expenses/quick",
+            Some(&token),
+            json!({ "clientId": client, "amountMinor": 120_000, "currency": "LKR", "date": "2026-12-08", "vendor": "Paint House",
+                    "categoryId": "cat-other", "paymentMethod": "Cash", "projectId": project }),
+        )
+    };
+    assert_eq!(send(&ctx.app, expense("e1", Some("proj-1"))).await.0, StatusCode::CREATED);
+    assert_eq!(send(&ctx.app, expense("e2", Some("proj-1"))).await.0, StatusCode::CREATED);
+    assert_eq!(send(&ctx.app, expense("e3", None)).await.0, StatusCode::CREATED);
+    assert_eq!(send(&ctx.app, expense("e4", Some("bad id!"))).await.0, StatusCode::BAD_REQUEST);
+
+    let linked = ctx.state.store.quick_for_project(&ctx.state.store.list_projects(None).unwrap()[0].device_id, "proj-1").unwrap();
+    assert_eq!(linked.len(), 2);
+    assert!(linked.iter().all(|q| q.project_id.as_deref() == Some("proj-1")));
+
+    let (status, body) = send(&ctx.app, get("/api/v1/projects", Some(&token))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body.as_array().unwrap().len(), 1);
+
+    // Another phone doesn't see it.
+    let other = pair(&ctx, "phone-other").await;
+    let (_, body) = send(&ctx.app, get("/api/v1/projects", Some(&other))).await;
+    assert!(body.as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn summary_reads_the_desktop_ledger() {
+    let dir = tempfile::tempdir().unwrap();
+    let ledger = std::sync::Arc::new(spendly_lib::ledger::Ledger::open(&dir.path().join("ledger.db")).unwrap());
+    let today = chrono::Local::now().date_naive().to_string();
+    ledger
+        .put(
+            "expense",
+            &[
+                json!({ "id": "a", "date": today, "amountMinor": 150_000, "categoryId": "cat-food", "status": "paid" }),
+                json!({ "id": "b", "date": today, "amountMinor": 99_999, "categoryId": "cat-food", "status": "draft" }),
+            ],
+        )
+        .unwrap();
+    let mut state = AppState::with_store(Store::open_in_memory().unwrap(), dir.path().join("receipts"), "test", None).unwrap();
+    state.ledger = Some(ledger);
+    let ctx = Ctx { app: api::router(state.clone()), state, _dir: dir };
+    let token = pair(&ctx, "phone-sum").await;
+
+    assert_eq!(send(&ctx.app, get("/api/v1/summary", None)).await.0, StatusCode::UNAUTHORIZED);
+    let (status, body) = send(&ctx.app, get("/api/v1/summary", Some(&token))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["today"]["totalMinor"], 150_000);
+    assert_eq!(body["month"]["totalMinor"], 150_000);
+    assert_eq!(body["expenseCount"], 1);
+    assert_eq!(body["days"].as_array().unwrap().len(), 14);
+}

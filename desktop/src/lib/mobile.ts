@@ -3,6 +3,7 @@ import type {
   MobileServerInfo,
   PairedDevice,
   PairingQr,
+  Project,
   QuickExpense,
   ReceiptSummary,
 } from "@shared/src/mobile-api";
@@ -19,11 +20,20 @@ export type InboxReceipt = ReceiptSummary & { deviceName: string; ocrText: strin
 export interface Inbox {
   receipts: InboxReceipt[];
   quickExpenses: QuickExpense[];
+  /** Projects with expenses waiting for approval. */
+  projects: Project[];
 }
+
+/** A phone project with every expense pushed into it (any status). */
+export type ProjectDetail = Project & { deviceName: string; expenses: QuickExpense[] };
+
+/** Projects are named by the phone, so key them by device too. */
+export const projectKey = (deviceId: string, clientId: string) => `${deviceId}:${clientId}`;
 
 export type MobileEvent =
   | { kind: "receipt"; receipt: ReceiptSummary }
   | { kind: "quick"; expense: QuickExpense }
+  | { kind: "project"; project: Project }
   | { kind: "deviceRevoked"; deviceId: string }
   | { kind: "devicesChanged" }
   | { kind: "serverChanged" };
@@ -43,15 +53,17 @@ export const mobile = {
   reopenReceipt: (id: string) => invoke<void>("mobile_reopen_receipt", { id }),
   resolveQuick: (id: string, accepted: boolean, expenseNumber?: string) =>
     invoke<void>("mobile_resolve_quick", { id, accepted, expenseNumber }),
+  projects: () => invoke<ProjectDetail[]>("mobile_projects"),
 };
 
 /** Inbox fetch that degrades to empty outside Tauri or on error, for merging into other lists. */
 export async function inboxOrEmpty(): Promise<Inbox> {
-  if (!isTauri()) return { receipts: [], quickExpenses: [] };
+  if (!isTauri()) return { receipts: [], quickExpenses: [], projects: [] };
   try {
-    return await mobile.inbox();
+    const inbox = await mobile.inbox();
+    return { ...inbox, projects: inbox.projects ?? [] };
   } catch {
-    return { receipts: [], quickExpenses: [] };
+    return { receipts: [], quickExpenses: [], projects: [] };
   }
 }
 

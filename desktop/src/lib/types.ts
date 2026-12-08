@@ -45,6 +45,9 @@ export interface Expense {
   receiptId?: string;
   recurring: boolean;
   needsReview: boolean;
+  /** Set for expenses that came from a phone project (see lib/mobile.ts projectKey). */
+  projectId?: string;
+  projectName?: string;
 }
 
 export interface Income {

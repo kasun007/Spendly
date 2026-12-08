@@ -8,6 +8,7 @@ import { ExpensesPage } from "@/features/expenses/expenses-page";
 import { IncomePage } from "@/features/income/income-page";
 import { MobilePage } from "@/features/mobile/mobile-page";
 import { PlaceholderPage } from "@/features/placeholder/placeholder-page";
+import { ProjectsPage } from "@/features/projects/projects-page";
 import { ReportsPage } from "@/features/reports/reports-page";
 import { ReviewPage } from "@/features/scanner/review-page";
 import { ScannerPage } from "@/features/scanner/scanner-page";
@@ -31,6 +32,7 @@ export const router = createHashRouter([
         element: <ExpensesPage />,
       },
       { path: "income", element: <IncomePage /> },
+      { path: "projects", element: <ProjectsPage /> },
       { path: "scanner", element: <ScannerPage /> },
       {
         path: "scanner/review/:receiptId",

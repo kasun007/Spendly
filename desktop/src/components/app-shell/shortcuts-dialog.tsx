@@ -22,6 +22,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
       ["g d", "Dashboard"],
       ["g e", "Expenses"],
       ["g i", "Income"],
+      ["g o", "Projects"],
       ["g r", "Receipt Scanner"],
       ["g b", "Budgets"],
       ["g v", "Vendors"],

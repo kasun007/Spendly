@@ -63,6 +63,17 @@ CREATE TABLE IF NOT EXISTS quick_expenses (
   expense_number TEXT,
   UNIQUE (device_id, client_id)
 );
+CREATE TABLE IF NOT EXISTS projects (
+  id TEXT PRIMARY KEY,
+  device_id TEXT NOT NULL,
+  client_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  budget_minor INTEGER,
+  note TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (device_id, client_id)
+);
 "#;
 
 pub fn now_iso() -> String {
@@ -126,7 +137,22 @@ fn receipt_from_row(r: &Row) -> rusqlite::Result<ReceiptRow> {
     })
 }
 
-const QUICK_COLS: &str = "id, device_id, client_id, amount_minor, currency, date, vendor, category_id, payment_method, note, created_at, status, expense_number";
+const QUICK_COLS: &str =
+    "id, device_id, client_id, amount_minor, currency, date, vendor, category_id, payment_method, note, created_at, status, expense_number, project_id";
+const PROJECT_COLS: &str = "id, device_id, client_id, name, budget_minor, note, created_at, updated_at";
+
+fn project_from_row(r: &Row) -> rusqlite::Result<Project> {
+    Ok(Project {
+        id: r.get(0)?,
+        device_id: r.get(1)?,
+        client_id: r.get(2)?,
+        name: r.get(3)?,
+        budget_minor: r.get(4)?,
+        note: r.get(5)?,
+        created_at: r.get(6)?,
+        updated_at: r.get(7)?,
+    })
+}
 
 fn quick_from_row(r: &Row) -> rusqlite::Result<QuickExpense> {
     Ok(QuickExpense {
@@ -143,20 +169,37 @@ fn quick_from_row(r: &Row) -> rusqlite::Result<QuickExpense> {
         created_at: r.get(10)?,
         status: r.get(11)?,
         expense_number: r.get(12)?,
+        project_id: r.get(13)?,
     })
 }
 
+/// Schema plus migrations, for file-backed and in-memory stores alike.
+fn migrate(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(SCHEMA)?;
+    // v2: quick expenses can belong to a project.
+    let has_project: bool =
+        conn.query_row("SELECT COUNT(*) FROM pragma_table_info('quick_expenses') WHERE name = 'project_id'", [], |r| r.get::<_, i64>(0))? > 0;
+    if !has_project {
+        conn.execute_batch(
+            "ALTER TABLE quick_expenses ADD COLUMN project_id TEXT;
+             CREATE INDEX IF NOT EXISTS quick_project ON quick_expenses (device_id, project_id);",
+        )?;
+    }
+    Ok(())
+}
+
 impl Store {
-    pub fn open(path: &Path) -> rusqlite::Result<Self> {
-        let conn = Connection::open(path)?;
-        conn.execute_batch(SCHEMA)?;
+    fn init(conn: Connection) -> rusqlite::Result<Self> {
+        migrate(&conn)?;
         Ok(Self { conn: Mutex::new(conn) })
     }
 
+    pub fn open(path: &Path) -> rusqlite::Result<Self> {
+        Self::init(Connection::open(path)?)
+    }
+
     pub fn open_in_memory() -> rusqlite::Result<Self> {
-        let conn = Connection::open_in_memory()?;
-        conn.execute_batch(SCHEMA)?;
-        Ok(Self { conn: Mutex::new(conn) })
+        Self::init(Connection::open_in_memory()?)
     }
 
     fn db(&self) -> std::sync::MutexGuard<'_, Connection> {
@@ -388,9 +431,9 @@ impl Store {
     pub fn insert_quick(&self, q: &QuickExpense) -> rusqlite::Result<bool> {
         let n = self.db().execute(
             "INSERT OR IGNORE INTO quick_expenses (id, device_id, client_id, amount_minor, currency, date, vendor, category_id,
-                payment_method, note, created_at, status)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'draft')",
-            params![q.id, q.device_id, q.client_id, q.amount_minor, q.currency, q.date, q.vendor, q.category_id, q.payment_method, q.note, q.created_at],
+                payment_method, note, created_at, status, project_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'draft', ?12)",
+            params![q.id, q.device_id, q.client_id, q.amount_minor, q.currency, q.date, q.vendor, q.category_id, q.payment_method, q.note, q.created_at, q.project_id],
         )?;
         Ok(n > 0)
     }
@@ -410,6 +453,60 @@ impl Store {
         self.db()
             .query_row(&format!("SELECT {QUICK_COLS} FROM quick_expenses WHERE id = ?1"), [id], quick_from_row)
             .optional()
+    }
+
+    /// Every quick expense of a project (any status), oldest first.
+    pub fn quick_for_project(&self, device_id: &str, project_client_id: &str) -> rusqlite::Result<Vec<QuickExpense>> {
+        let db = self.db();
+        let mut stmt = db.prepare(&format!(
+            "SELECT {QUICK_COLS} FROM quick_expenses WHERE device_id = ?1 AND project_id = ?2 ORDER BY date, created_at"
+        ))?;
+        let rows = stmt.query_map(params![device_id, project_client_id], quick_from_row)?;
+        rows.collect()
+    }
+
+    /* ---------- projects ---------- */
+
+    /// Create the project, or update its name, budget and note if the phone pushed it before.
+    pub fn upsert_project(&self, device_id: &str, req: &ProjectRequest) -> rusqlite::Result<(Project, bool)> {
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let now = now_iso();
+        let existing: Option<String> = tx
+            .query_row("SELECT id FROM projects WHERE device_id = ?1 AND client_id = ?2", params![device_id, req.client_id], |r| r.get(0))
+            .optional()?;
+        let created = existing.is_none();
+        match existing {
+            Some(id) => {
+                tx.execute(
+                    "UPDATE projects SET name = ?2, budget_minor = ?3, note = ?4, updated_at = ?5 WHERE id = ?1",
+                    params![id, req.name, req.budget_minor, req.note, now],
+                )?;
+            }
+            None => {
+                tx.execute(
+                    "INSERT INTO projects (id, device_id, client_id, name, budget_minor, note, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
+                    params![uuid::Uuid::now_v7().to_string(), device_id, req.client_id, req.name, req.budget_minor, req.note, now],
+                )?;
+            }
+        }
+        let project = tx.query_row(
+            &format!("SELECT {PROJECT_COLS} FROM projects WHERE device_id = ?1 AND client_id = ?2"),
+            params![device_id, req.client_id],
+            project_from_row,
+        )?;
+        tx.commit()?;
+        Ok((project, created))
+    }
+
+    pub fn list_projects(&self, device_id: Option<&str>) -> rusqlite::Result<Vec<Project>> {
+        let db = self.db();
+        let mut stmt = db.prepare(&format!(
+            "SELECT {PROJECT_COLS} FROM projects WHERE (?1 IS NULL OR device_id = ?1) ORDER BY updated_at DESC LIMIT 500"
+        ))?;
+        let rows = stmt.query_map(params![device_id], project_from_row)?;
+        rows.collect()
     }
 
     pub fn resolve_quick(&self, id: &str, accepted: bool, expense_number: Option<&str>) -> rusqlite::Result<bool> {

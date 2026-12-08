@@ -14,6 +14,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  FolderKanban,
   Paperclip,
   Repeat,
   Smartphone,
@@ -156,6 +157,12 @@ export function ExpensesTable({
                 className="size-3 shrink-0 text-muted-foreground"
                 aria-label="Recurring"
               />
+            )}
+            {c.row.original.projectName && (
+              <span className="inline-flex max-w-[160px] shrink-0 items-center gap-1 rounded-sm border bg-card px-1.5 py-px text-[11px] text-muted-foreground" title={`Project: ${c.row.original.projectName}`}>
+                <FolderKanban className="size-3 shrink-0" aria-hidden />
+                <span className="truncate">{c.row.original.projectName}</span>
+              </span>
             )}
             {isMobileQuickId(c.row.original.id) && (
               <span className="inline-flex shrink-0 items-center gap-1 rounded-sm border bg-card px-1.5 py-px text-[11px] text-muted-foreground">

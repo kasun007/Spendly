@@ -180,6 +180,9 @@ pub struct QuickExpenseRequest {
     pub payment_method: String,
     #[serde(default)]
     pub note: Option<String>,
+    /// The phone's id (clientId) of the project this expense belongs to, if any.
+    #[serde(default)]
+    pub project_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -198,6 +201,43 @@ pub struct QuickExpense {
     pub created_at: String,
     pub status: String, // draft | accepted | discarded
     pub expense_number: Option<String>,
+    #[serde(default)]
+    pub project_id: Option<String>,
+}
+
+/* ---------- Projects ---------- */
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectRequest {
+    /// Created on the phone; also the idempotency key. Pushing again updates the project.
+    pub client_id: String,
+    pub name: String,
+    #[serde(default)]
+    pub budget_minor: Option<i64>,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Project {
+    pub id: String,
+    pub device_id: String,
+    pub client_id: String,
+    pub name: String,
+    pub budget_minor: Option<i64>,
+    pub note: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectResponse {
+    pub project: Project,
+    /// False when the project already existed and was updated.
+    pub created: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -289,6 +329,7 @@ pub enum WsClientMessage {
 pub enum MobileEvent {
     Receipt { receipt: ReceiptSummary },
     Quick { expense: QuickExpense },
+    Project { project: Project },
     DeviceRevoked { device_id: String },
     DevicesChanged,
     ServerChanged,

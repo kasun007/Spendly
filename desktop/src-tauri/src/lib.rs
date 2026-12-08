@@ -95,13 +95,18 @@ fn mobile_reopen_receipt(c: Ctl<'_>, id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn mobile_projects(c: Ctl<'_>) -> Result<Vec<mobile::ProjectDetail>, String> {
+    c.projects()
+}
+
+#[tauri::command]
 fn mobile_resolve_quick(c: Ctl<'_>, id: String, accepted: bool, expense_number: Option<String>) -> Result<(), String> {
     c.resolve_quick(&id, accepted, expense_number.as_deref())
 }
 
 /* ---------- Interim ledger ---------- */
 
-type LedgerState<'a> = State<'a, ledger::Ledger>;
+type LedgerState<'a> = State<'a, Arc<ledger::Ledger>>;
 
 #[tauri::command]
 fn ledger_list(l: LedgerState<'_>, kind: String) -> Result<Vec<serde_json::Value>, String> {
@@ -174,9 +179,11 @@ pub fn run() {
         .plugin(tauri_plugin_os::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
-            app.manage(ledger::Ledger::open(&data_dir.join("ledger.db"))?);
+            let ledger = Arc::new(ledger::Ledger::open(&data_dir.join("ledger.db"))?);
+            app.manage(ledger.clone());
             let dir = data_dir.join("mobile");
-            let state = AppState::open(&dir, env!("CARGO_PKG_VERSION"))?;
+            let mut state = AppState::open(&dir, env!("CARGO_PKG_VERSION"))?;
+            state.ledger = Some(ledger);
             let controller = Arc::new(MobileController::new(state));
 
             // Forward server events to the UI so the Mobile Devices page and review queue update live.
@@ -222,6 +229,7 @@ pub fn run() {
             mobile_resolve_receipt,
             mobile_reopen_receipt,
             mobile_resolve_quick,
+            mobile_projects,
             ledger_list,
             ledger_put,
             ledger_delete,

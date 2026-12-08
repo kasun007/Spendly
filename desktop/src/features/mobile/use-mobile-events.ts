@@ -39,6 +39,13 @@ export function useMobileEvents() {
               });
             }
             break;
+          case "project":
+            void qc.invalidateQueries({ queryKey: ["expenses"] });
+            toast(`Project from your phone: ${payload.project.name}`, {
+              description: "Its expenses are waiting for approval in Projects.",
+              action: { label: "Open", onClick: () => (window.location.hash = "#/projects") },
+            });
+            break;
           default:
             break;
         }

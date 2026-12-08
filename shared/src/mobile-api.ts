@@ -136,6 +136,8 @@ export interface QuickExpenseRequest {
   categoryId: string;
   paymentMethod: PaymentMethod;
   note?: string;
+  /** The phone's clientId of the project this expense belongs to. */
+  projectId?: string | null;
 }
 
 export type QuickExpenseStatus = "draft" | "accepted" | "discarded";
@@ -151,6 +153,70 @@ export interface QuickExpense extends QuickExpenseRequest {
 export interface QuickExpenseResponse {
   expense: QuickExpense;
   duplicate: boolean;
+}
+
+/* ---------- Projects ---------- */
+
+/** POST /api/v1/projects: create or update (same clientId) a project. */
+export interface ProjectRequest {
+  clientId: string;
+  name: string;
+  budgetMinor?: number | null;
+  note?: string | null;
+}
+
+export interface Project {
+  id: string;
+  deviceId: string;
+  clientId: string;
+  name: string;
+  budgetMinor: number | null;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProjectResponse {
+  project: Project;
+  created: boolean;
+}
+
+/* ---------- Spending summary (GET /api/v1/summary) ---------- */
+
+export interface CategoryTotal {
+  categoryId: string;
+  totalMinor: number;
+}
+
+export interface PeriodTotal {
+  from: string;
+  to: string;
+  totalMinor: number;
+  count: number;
+  /** The same stretch of the previous period, for comparison. */
+  previousMinor: number;
+  /** Top 5. */
+  categories: CategoryTotal[];
+}
+
+export interface SummaryPoint {
+  /** First day of the bucket, YYYY-MM-DD. */
+  start: string;
+  totalMinor: number;
+}
+
+export interface SummaryResponse {
+  asOf: string;
+  currency: string;
+  today: PeriodTotal;
+  week: PeriodTotal;
+  month: PeriodTotal;
+  /** Oldest first: last 14 days, 8 weeks (from Monday) and 6 months. */
+  days: SummaryPoint[];
+  weeks: SummaryPoint[];
+  months: SummaryPoint[];
+  /** Saved expenses on the desktop the figures are based on. */
+  expenseCount: number;
 }
 
 /* ---------- Reference data ---------- */

@@ -38,6 +38,8 @@ pub fn router(state: AppState) -> Router {
         .route("/receipts", get(list_receipts))
         .route("/receipts/{id}/status", get(receipt_status))
         .route("/expenses/quick", post(create_quick).get(list_quick))
+        .route("/projects", post(push_project).get(list_projects))
+        .route("/summary", get(summary))
         .route("/categories", get(categories))
         .route("/vendors", get(vendors))
         .route("/ws", get(ws_upgrade));
@@ -296,6 +298,9 @@ fn validate_quick(s: &AppState, q: &QuickExpenseRequest) -> ApiResult<()> {
     if !PAYMENT_METHODS.contains(&q.payment_method.as_str()) {
         return bad("Unknown paymentMethod.");
     }
+    if q.project_id.as_deref().is_some_and(|p| !is_safe_id(p)) {
+        return bad("projectId must be 1–64 letters, digits, '-' or '_'.");
+    }
     if q.note.as_deref().is_some_and(|n| n.chars().count() > 500) {
         return bad("note is limited to 500 characters.");
     }
@@ -326,6 +331,7 @@ async fn create_quick(
         created_at: now_iso(),
         status: "draft".into(),
         expense_number: None,
+        project_id: req.project_id,
     };
     if !s.store.insert_quick(&q)? {
         let existing = not_found(s.store.find_quick(&device.id, &req.client_id)?)?;
@@ -338,6 +344,46 @@ async fn create_quick(
 
 async fn list_quick(State(s): State<AppState>, AuthDevice(device): AuthDevice) -> ApiResult<Json<Vec<QuickExpense>>> {
     Ok(Json(s.store.list_quick(Some(&device.id), None)?))
+}
+
+/* ---------- Projects ---------- */
+
+async fn push_project(
+    State(s): State<AppState>,
+    AuthDevice(device): AuthDevice,
+    body: Result<Json<ProjectRequest>, JsonRejection>,
+) -> ApiResult<(StatusCode, Json<ProjectResponse>)> {
+    let mut req = json_body(body)?;
+    if !is_safe_id(&req.client_id) {
+        return Err(ApiError::BadRequest("clientId must be 1–64 letters, digits, '-' or '_'.".into()));
+    }
+    req.name = clean_text(&req.name, 80).split_whitespace().collect::<Vec<_>>().join(" ");
+    if req.name.is_empty() {
+        return Err(ApiError::BadRequest("name is required (up to 80 characters).".into()));
+    }
+    if req.budget_minor.is_some_and(|b| b <= 0 || b > 100_000_000_000) {
+        return Err(ApiError::BadRequest("budgetMinor must be greater than 0.".into()));
+    }
+    req.note = req.note.map(|n| clean_text(&n, 500)).filter(|n| !n.is_empty());
+    let (project, created) = s.store.upsert_project(&device.id, &req)?;
+    s.store.touch_sync(&device.id)?;
+    let _ = s.events.send(MobileEvent::Project { project: project.clone() });
+    Ok((if created { StatusCode::CREATED } else { StatusCode::OK }, Json(ProjectResponse { project, created })))
+}
+
+async fn list_projects(State(s): State<AppState>, AuthDevice(device): AuthDevice) -> ApiResult<Json<Vec<Project>>> {
+    Ok(Json(s.store.list_projects(Some(&device.id))?))
+}
+
+/* ---------- Summary ---------- */
+
+async fn summary(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<Json<super::summary::SummaryResponse>> {
+    let expenses = match &s.ledger {
+        Some(l) => l.list("expense").map_err(ApiError::Internal)?,
+        None => Vec::new(),
+    };
+    let today = chrono::Local::now().date_naive();
+    Ok(Json(super::summary::build_summary(&expenses, today, "LKR")))
 }
 
 /* ---------- Reference data ---------- */

@@ -11,6 +11,7 @@ pub mod net;
 pub mod pairing;
 pub mod pipeline;
 pub mod store;
+pub mod summary;
 pub mod types;
 
 use std::{
@@ -44,6 +45,8 @@ pub struct AppState {
     pub tesseract: Option<PathBuf>,
     pub categories: Arc<Vec<Category>>,
     pub vendors: Arc<Vec<Vendor>>,
+    /// The desktop's saved expenses, for the phone's spending summary (None in tests/examples).
+    pub ledger: Option<Arc<crate::ledger::Ledger>>,
     ws_connections: Arc<Mutex<HashMap<String, usize>>>,
 }
 
@@ -72,6 +75,7 @@ impl AppState {
             tesseract,
             categories: Arc::new(serde_json::from_str(CATEGORIES_JSON).expect("shared/data/categories.json is valid")),
             vendors: Arc::new(serde_json::from_str(VENDORS_JSON).expect("shared/data/vendors.json is valid")),
+            ledger: None,
             ws_connections: Arc::new(Mutex::new(HashMap::new())),
         })
     }
@@ -147,6 +151,18 @@ pub struct InboxReceipt {
 pub struct Inbox {
     pub receipts: Vec<InboxReceipt>,
     pub quick_expenses: Vec<QuickExpense>,
+    /// Projects that have expenses waiting for approval.
+    pub projects: Vec<Project>,
+}
+
+/// A phone project with every expense pushed into it, for the desktop's Projects page.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectDetail {
+    #[serde(flatten)]
+    pub project: Project,
+    pub device_name: String,
+    pub expenses: Vec<QuickExpense>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -388,7 +404,31 @@ impl MobileController {
             })
             .collect();
         let quick_expenses = self.state.store.list_quick(None, Some("draft")).map_err(|e| e.to_string())?;
-        Ok(Inbox { receipts, quick_expenses })
+        let waiting: std::collections::HashSet<(String, String)> =
+            quick_expenses.iter().filter_map(|q| Some((q.device_id.clone(), q.project_id.clone()?))).collect();
+        let projects = self
+            .state
+            .store
+            .list_projects(None)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .filter(|p| waiting.contains(&(p.device_id.clone(), p.client_id.clone())))
+            .collect();
+        Ok(Inbox { receipts, quick_expenses, projects })
+    }
+
+    /// Every project from every phone, with all of its expenses (any status).
+    pub fn projects(&self) -> Result<Vec<ProjectDetail>, String> {
+        let store = &self.state.store;
+        store
+            .list_projects(None)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|p| {
+                let expenses = store.quick_for_project(&p.device_id, &p.client_id).map_err(|e| e.to_string())?;
+                Ok(ProjectDetail { device_name: self.device_name_of(&p.device_id), project: p, expenses })
+            })
+            .collect()
     }
 
     /// Original and enhanced image as data URLs for the desktop review screen.

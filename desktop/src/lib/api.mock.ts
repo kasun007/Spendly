@@ -4,7 +4,7 @@ import { fromISO, inRange, previousRange, toISO } from "./dates";
 import { sumMinor } from "./money";
 import { buildBudgetMonth, buildReport, categoryStats, vendorStats } from "./analytics";
 import { LEDGER_FIRST_NUMBER, ledger, mergeSaved, type LedgerKind, type Tombstone } from "./ledger";
-import { inboxOrEmpty, isTauri, mobile } from "./mobile";
+import { inboxOrEmpty, isTauri, mobile, projectKey } from "./mobile";
 import { isMobileQuickId, isMobileReceiptId, mobileQuickKey, mobileReceiptKey, quickToExpense, reviewFromInbox } from "./mobile-inbox";
 import { buildReceipts } from "./mock/receipts";
 import { buildSeed, CATEGORIES, VENDORS } from "./mock/seed";
@@ -231,7 +231,10 @@ function queueInfo(list: { id: string }[], id: string): ReceiptReview["queue"] {
 
 async function phoneDrafts(): Promise<Expense[]> {
   const inbox = await inboxOrEmpty();
-  return inbox.quickExpenses.map((q) => quickToExpense(q, vendorFor(q.vendor).id));
+  const names = new Map(inbox.projects.map((p) => [projectKey(p.deviceId, p.clientId), p.name]));
+  return inbox.quickExpenses.map((q) =>
+    quickToExpense(q, vendorFor(q.vendor).id, q.projectId ? names.get(projectKey(q.deviceId, q.projectId)) : undefined),
+  );
 }
 
 function withMatches(r: ReceiptReview): ReceiptReview {
@@ -560,6 +563,8 @@ export const mockApi: Api = {
         amountMinor: merged.amountMinor,
         currency: merged.currency,
         note: merged.note,
+        projectId: draft.projectId,
+        projectName: draft.projectName,
       });
       await mobile.resolveQuick(mobileQuickKey(id), true, created.number);
       return created;

@@ -1,5 +1,5 @@
 import type { QuickExpense } from "@shared/src/mobile-api";
-import { mobile, MOBILE_QUICK_PREFIX, MOBILE_RECEIPT_PREFIX, type InboxReceipt } from "./mobile";
+import { mobile, MOBILE_QUICK_PREFIX, MOBILE_RECEIPT_PREFIX, projectKey, type InboxReceipt } from "./mobile";
 import { PAYMENT_METHODS, type CurrencyCode, type Expense, type PaymentMethod, type PipelineStep, type ReceiptItem, type ReceiptReview } from "./types";
 
 /**
@@ -89,7 +89,7 @@ function pdfPlaceholder(name: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
-export function quickToExpense(q: QuickExpense, vendorId: string): Expense {
+export function quickToExpense(q: QuickExpense, vendorId: string, projectName?: string): Expense {
   return {
     id: `${MOBILE_QUICK_PREFIX}${q.id}`,
     number: "Phone draft",
@@ -105,5 +105,6 @@ export function quickToExpense(q: QuickExpense, vendorId: string): Expense {
     note: q.note ?? undefined,
     recurring: false,
     needsReview: true,
+    ...(q.projectId ? { projectId: projectKey(q.deviceId, q.projectId), projectName: projectName ?? "Phone project" } : {}),
   };
 }

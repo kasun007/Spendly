@@ -235,7 +235,12 @@ export function buildReport(
 
   const prevByCat = group(prevExpenses, (e) => e.categoryId, (e) => e.amountMinor);
   const byCategory = [...group(expenses, (e) => e.categoryId, (e) => e.amountMinor).entries()]
-    .map(([categoryId, g]) => ({ categoryId, ...g, previousMinor: prevByCat.get(categoryId)?.totalMinor ?? 0 }))
+    .map(([categoryId, g]) => ({
+      categoryId,
+      ...g,
+      previousMinor: prevByCat.get(categoryId)?.totalMinor ?? 0,
+      trend: monthsBetween(range.from, range.to).map((m) => sumMinor(expenses.filter((e) => e.categoryId === categoryId && monthOf(e.date) === m).map((e) => e.amountMinor))),
+    }))
     .sort((a, b) => b.totalMinor - a.totalMinor);
   const incomeByCategory = [...group(income, (i) => i.categoryId, (i) => i.amountMinor).entries()]
     .map(([categoryId, g]) => ({ categoryId, ...g }))

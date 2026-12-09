@@ -80,7 +80,7 @@ export function SettingsPage() {
   }, []);
 
   return (
-    <div className="mx-auto flex max-w-[860px] flex-col gap-5 px-7 pt-6 pb-10">
+    <div className="mx-auto flex max-w-[960px] flex-col gap-5 px-7 pt-6 pb-10">
       <PageTitle title="Settings" summary="Saved on this computer." />
 
       <Panel title="Profile">

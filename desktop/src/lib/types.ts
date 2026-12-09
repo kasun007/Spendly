@@ -229,7 +229,8 @@ export interface ReportData {
     vatMinor: Minor;
   };
   monthly: { month: string; expenseMinor: Minor; incomeMinor: Minor }[];
-  byCategory: { categoryId: string; totalMinor: Minor; count: number; previousMinor: Minor }[];
+  /** `trend` is the category's spend per month, aligned with `monthly`. */
+  byCategory: { categoryId: string; totalMinor: Minor; count: number; previousMinor: Minor; trend: Minor[] }[];
   incomeByCategory: { categoryId: string; totalMinor: Minor; count: number }[];
   byVendor: { vendorId: string; name: string; totalMinor: Minor; count: number; lastDate: ISODate }[];
   byPayment: { method: PaymentMethod; totalMinor: Minor; count: number }[];

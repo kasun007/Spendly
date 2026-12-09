@@ -528,10 +528,12 @@ export function ExpensesTable({
                   <tr
                     data-row-index={i}
                     aria-selected={row.getIsSelected()}
-                    onClick={() => setActive(i)}
-                    onDoubleClick={() => openEditExpense(row.original)}
+                    onClick={() => {
+                      setActive(i);
+                      openEditExpense(row.original);
+                    }}
                     className={cn(
-                      "h-11 cursor-default border-b last:border-b-0 hover:bg-muted",
+                      "h-11 cursor-pointer border-b last:border-b-0 hover:bg-muted",
                       row.getIsSelected() &&
                         "bg-brand-soft hover:bg-brand-soft",
                       i === active && "shadow-[inset_2px_0_0_var(--brand)]",
@@ -564,7 +566,7 @@ export function ExpensesTable({
           Showing {firstShown} to {lastShown} of {rows.length}
         </span>
         <span className="hidden lg:inline">
-          J and K to move · X to select · Enter to open · E to edit{hasPhoneDrafts && " · A to approve"}
+          Click or Enter to open · J and K to move · X to select{hasPhoneDrafts && " · A to approve"}
         </span>
         <div className="ml-auto flex items-center gap-2">
           <Button

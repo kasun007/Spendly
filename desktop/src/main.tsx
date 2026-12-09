@@ -39,7 +39,7 @@ void initMockApi().finally(() => {
             <UiStateProvider>
               <RouterProvider router={router} />
             </UiStateProvider>
-            <Toaster />
+            <Toaster visibleToasts={3} />
           </TooltipProvider>
         </ThemeProvider>
       </QueryClientProvider>

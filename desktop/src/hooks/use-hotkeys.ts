@@ -43,12 +43,19 @@ let listening = false;
 
 const ALIASES: Record<string, string> = { esc: "escape", del: "delete", return: "enter", space: " " };
 
+/** "mod+b" → ["mod", "b"]; a literal plus key: "+" → ["+"], "shift++" → ["shift", "+"]. */
+function splitCombo(part: string): string[] {
+  if (part === "+") return ["+"];
+  if (part.endsWith("++")) return [...part.slice(0, -2).split("+"), "+"];
+  return part.split("+");
+}
+
 function parse(keys: string): Combo[] {
   return keys
     .trim()
     .split(/\s+/)
     .map((part) => {
-      const tokens = part.toLowerCase().split("+");
+      const tokens = splitCombo(part.toLowerCase());
       const key = tokens.pop()!;
       return {
         key: ALIASES[key] ?? key,
@@ -163,7 +170,7 @@ export function keyLabel(keys: string): string[] {
   const mac = isMac();
   return keys
     .split(/\s+/)
-    .flatMap((part) => part.split("+"))
+    .flatMap((part) => splitCombo(part))
     .map((k) => {
       switch (k.toLowerCase()) {
         case "mod":

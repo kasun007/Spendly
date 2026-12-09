@@ -175,8 +175,8 @@ describe("reports", () => {
       { month: "2026-11", expenseMinor: 1000, incomeMinor: 0 },
       { month: "2026-12", expenseMinor: 3500, incomeMinor: 9000 },
     ]);
-    expect(r.byCategory[0]).toEqual({ categoryId: "cat-fuel", totalMinor: 3000, count: 1, previousMinor: 0 });
-    expect(r.byCategory[1]).toEqual({ categoryId: "cat-food", totalMinor: 1500, count: 2, previousMinor: 700 });
+    expect(r.byCategory[0]).toEqual({ categoryId: "cat-fuel", totalMinor: 3000, count: 1, previousMinor: 0, trend: [0, 3000] });
+    expect(r.byCategory[1]).toEqual({ categoryId: "cat-food", totalMinor: 1500, count: 2, previousMinor: 700, trend: [1000, 500] });
     expect(r.byVendor.map((v) => [v.name, v.totalMinor, v.lastDate])).toEqual([["B", 3000, "2026-12-05"], ["A", 1500, "2026-12-06"]]);
     expect(r.byPayment).toEqual([{ method: "Cash", totalMinor: 3000, count: 1 }, { method: "Card", totalMinor: 1500, count: 2 }]);
     expect(r.expenses).toHaveLength(3);

@@ -39,6 +39,7 @@ export function useMobileEvents() {
             const r = payload.receipt;
             if (r.stage === "ready_for_review") {
               toast(r.deviceId === "desktop" ? `Receipt read: ${r.extracted?.vendor ?? r.fileName}` : `New receipt from your phone`, {
+                id: "mobile-receipt",
                 description: `${r.fileName}${r.extracted?.totalMinor != null ? ` · ${formatMoney(r.extracted.totalMinor, "LKR")}` : ""}. It's in the Receipt Scanner queue.`,
               });
             }
@@ -48,6 +49,7 @@ export function useMobileEvents() {
             void qc.invalidateQueries({ queryKey: ["expenses"] });
             if (payload.expense.status === "draft") {
               toast("Quick expense from your phone", {
+                id: "mobile-quick",
                 description: `${payload.expense.vendor} · ${formatMoney(payload.expense.amountMinor, "LKR")}. Review it in Expenses › Drafts.`,
               });
             }
@@ -56,6 +58,7 @@ export function useMobileEvents() {
             void qc.invalidateQueries({ queryKey: ["income"] });
             if (payload.income.status === "draft") {
               toast("Income from your phone", {
+                id: "mobile-income",
                 description: `${payload.income.source} · ${formatMoney(payload.income.amountMinor, "LKR")}. Approve it in Income.`,
                 action: { label: "Open", onClick: () => (window.location.hash = "#/income") },
               });
@@ -64,6 +67,7 @@ export function useMobileEvents() {
           case "project":
             void qc.invalidateQueries({ queryKey: ["expenses"] });
             toast(`Project from your phone: ${payload.project.name}`, {
+              id: `mobile-project-${payload.project.id}`,
               description: "Its expenses are waiting for approval in Projects.",
               action: { label: "Open", onClick: () => (window.location.hash = "#/projects") },
             });

@@ -13,6 +13,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
       ["mod+,", "Settings"],
       ["mod+shift+l", "Toggle theme"],
       ["?", "Show shortcuts"],
+      ["mod+b", "Collapse or expand the sidebar"],
       ["escape", "Close overlay or clear selection"],
     ],
   },
@@ -49,6 +50,10 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
     rows: [
       ["mod+enter", "Approve and save"],
       ["tab", "Next uncertain field"],
+      ["+", "Zoom in on the receipt"],
+      ["-", "Zoom out"],
+      ["0", "Reset zoom"],
+      ["r", "Rotate the receipt"],
     ],
   },
 ];

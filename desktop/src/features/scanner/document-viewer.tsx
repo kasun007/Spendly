@@ -1,3 +1,4 @@
+import { useHotkey } from "@/hooks/use-hotkeys";
 import { ChevronLeft, ChevronRight, Minus, Plus, RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ToggleGroup } from "radix-ui";
@@ -42,6 +43,15 @@ export function DocumentViewer({
     if (!active) return;
     canvasRef.current?.querySelector<HTMLElement>(`[data-box="${CSS.escape(active.key)}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
   }, [active]);
+
+  // Keyboard: + / - zoom, 0 resets, R rotates (ignored while typing in a field).
+  const zoomIn = () => setZoom((z) => Math.min(ZOOM_MAX, z + ZOOM_STEP));
+  const zoomOut = () => setZoom((z) => Math.max(ZOOM_MIN, z - ZOOM_STEP));
+  useHotkey("=", zoomIn);
+  useHotkey("+", zoomIn);
+  useHotkey("-", zoomOut);
+  useHotkey("0", () => setZoom(100));
+  useHotkey("r", () => setRotation((r) => (r + 90) % 360));
 
   const scale = zoom / 100;
   const sideways = rotation % 180 !== 0;

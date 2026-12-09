@@ -265,10 +265,12 @@ export function IncomePage() {
                 <tr
                   key={r.id}
                   data-row-index={i}
-                  onClick={() => setActive(i)}
-                  onDoubleClick={() => setEditing(r)}
+                  onClick={() => {
+                    setActive(i);
+                    setEditing(r);
+                  }}
                   className={cn(
-                    "cursor-default border-b last:border-b-0 hover:bg-muted/50",
+                    "cursor-pointer border-b last:border-b-0 hover:bg-muted/50",
                     selected.has(r.id) && "bg-brand-soft",
                     i === active && "shadow-[inset_2px_0_0_var(--brand)]",
                   )}
@@ -309,7 +311,7 @@ export function IncomePage() {
       {rows.length > 0 && (
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span className="num">
-            Showing {page * PAGE_SIZE + 1} to {Math.min(rows.length, (page + 1) * PAGE_SIZE)} of {rows.length} · J and K to move · Enter to edit · N to add
+            Showing {page * PAGE_SIZE + 1} to {Math.min(rows.length, (page + 1) * PAGE_SIZE)} of {rows.length} · click or Enter to open · J and K to move · N to add
           </span>
           <div className="flex gap-2">
             <Button variant="outline" size="sm" className="h-7" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>

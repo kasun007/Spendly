@@ -33,7 +33,7 @@ export function ProjectsPage() {
   const waiting = projects.flatMap((p) => p.expenses.filter((e) => e.status === "draft"));
 
   return (
-    <div className="mx-auto flex max-w-[1100px] flex-col gap-5 px-7 pt-6 pb-10">
+    <div className="mx-auto flex max-w-[1360px] flex-col gap-5 px-7 pt-6 pb-10">
       <PageTitle
         title="Projects"
         summary={

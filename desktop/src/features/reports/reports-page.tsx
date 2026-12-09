@@ -62,6 +62,7 @@ export function ReportsPage() {
                 href: `/expenses?cat=${encodeURIComponent(c.categoryId)}&from=${range.from}&to=${range.to}`,
                 value: c.totalMinor,
                 detail: changeText(c.totalMinor, c.previousMinor),
+                trend: data.monthly.length > 1 ? c.trend : undefined,
               }))}
               note={data.previousLabel}
             />
@@ -267,6 +268,8 @@ function TooltipRow({ color, label, value }: { color: string; label: string; val
 interface RankedRow {
   key: string;
   label: React.ReactNode;
+  /** Spend per month, for a small trend line. */
+  trend?: number[];
   href?: string;
   value: number;
   detail?: string;
@@ -308,6 +311,7 @@ function RankedPanel({
                   ) : (
                     r.label
                   )}
+                  {r.trend && <Sparkline values={r.trend} className="ml-auto" />}
                 </div>
                 <div className="text-right text-[13px] font-medium num">{formatMoney(r.value)}</div>
                 {/* Square at the baseline, 4px rounded data end. */}
@@ -324,6 +328,29 @@ function RankedPanel({
       )}
       {footer && <div className="mt-4">{footer}</div>}
     </Panel>
+  );
+}
+
+/** A tiny month-by-month line (2px, one colour); the numbers stay in the table and exports. */
+function Sparkline({ values, className }: { values: number[]; className?: string }) {
+  const w = 72;
+  const h = 18;
+  const max = Math.max(1, ...values);
+  const step = values.length > 1 ? w / (values.length - 1) : w;
+  const points = values.map((v, i) => `${(i * step).toFixed(1)},${(h - 2 - (v / max) * (h - 4)).toFixed(1)}`).join(" ");
+  const first = values[0] ?? 0;
+  const last = values[values.length - 1] ?? 0;
+  return (
+    <svg
+      width={w}
+      height={h}
+      viewBox={`0 0 ${w} ${h}`}
+      className={cn("shrink-0 overflow-visible", className)}
+      role="img"
+      aria-label={`Monthly trend: ${formatMoney(first)} in the first month, ${formatMoney(last)} in the last`}
+    >
+      <polyline points={points} fill="none" stroke="var(--viz-expense)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 

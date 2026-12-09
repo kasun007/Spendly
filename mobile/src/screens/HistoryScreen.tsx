@@ -25,11 +25,12 @@ const STATUS: Record<string, { label: string; tone: "success" | "danger" | "warn
   draft: { label: "Waiting for approval", tone: "warning" },
   accepted: { label: "Approved", tone: "success" },
   discarded: { label: "Discarded on desktop", tone: "danger" },
+  removed: { label: "Removed on desktop", tone: "danger" },
 };
 
 type Entry =
-  | { kind: "receipt"; key: string; id: string; at: string; title: string; amount: number | null; currency: string; stage: Parameters<typeof StageBadge>[0]["stage"]; number: string | null }
-  | { kind: "expense" | "income"; key: string; id: string; at: string; title: string; amount: number; currency: string; status: string; number: string | null; day: string; editId: string | null; project: boolean; photo: boolean };
+  | { kind: "receipt"; key: string; id: string; at: string; title: string; amount: number | null; currency: string; stage: Parameters<typeof StageBadge>[0]["stage"]; number: string | null; removed?: boolean }
+  | { kind: "expense" | "income"; key: string; id: string; at: string; title: string; amount: number; currency: string; status: string; number: string | null; day: string; editId: string | null; project: boolean; photo: boolean; edited?: boolean };
 
 /** Screen 9: everything this phone has sent, grouped by day, with its status on the desktop. */
 export function HistoryScreen({ navigation }: TabScreen<"History">) {
@@ -41,15 +42,63 @@ export function HistoryScreen({ navigation }: TabScreen<"History">) {
 
   const entries = useMemo<Entry[]>(() => {
     const out: Entry[] = [];
+    // The desktop's current version of things this phone sent (edited or deleted there).
+    const linked = new Map((conn.desktop?.linked ?? []).map((l) => [`${l.kind}:${l.sourceId}`, l]));
+    const numbers = conn.desktop ? new Set(conn.desktop.numbers) : null;
+    const removed = (status: string, number: string | null) => status === "accepted" && !!number && !!numbers && !numbers.has(number);
     for (const r of Object.values(conn.receipts)) {
       if (r.attachedTo) continue; // shown with its expense
-      out.push({ kind: "receipt", key: `r:${r.id}`, id: r.id, at: r.receivedAt, title: r.extracted?.vendor ?? r.note ?? r.fileName, amount: r.extracted?.totalMinor ?? null, currency: r.extracted?.currency ?? "LKR", stage: r.stage, number: r.expenseNumber });
+      const l = linked.get(`receipt:${r.id}`);
+      out.push({
+        kind: "receipt",
+        key: `r:${r.id}`,
+        id: r.id,
+        at: r.receivedAt,
+        title: l?.title ?? r.extracted?.vendor ?? r.note ?? r.fileName,
+        amount: l?.amountMinor ?? r.extracted?.totalMinor ?? null,
+        currency: l?.currency ?? r.extracted?.currency ?? "LKR",
+        stage: r.stage,
+        number: l?.number ?? r.expenseNumber,
+        removed: r.stage === "approved" && removed("accepted", r.expenseNumber),
+      });
     }
     for (const q of Object.values(conn.quick)) {
-      out.push({ kind: "expense", key: `q:${q.id}`, id: q.id, at: q.createdAt, title: q.vendor, amount: q.amountMinor, currency: q.currency, status: q.status, number: q.expenseNumber, day: q.date, editId: null, project: !!q.projectId, photo: !!q.photoId });
+      const l = linked.get(`quick:${q.id}`);
+      out.push({
+        kind: "expense",
+        key: `q:${q.id}`,
+        id: q.id,
+        at: q.createdAt,
+        title: l?.title ?? q.vendor,
+        amount: l?.amountMinor ?? q.amountMinor,
+        currency: l?.currency ?? q.currency,
+        status: removed(q.status, q.expenseNumber) ? "removed" : q.status,
+        number: l?.number ?? q.expenseNumber,
+        day: l?.date ?? q.date,
+        editId: null,
+        project: !!q.projectId,
+        photo: !!q.photoId,
+        edited: !!l && (l.amountMinor !== q.amountMinor || l.title !== q.vendor || l.date !== q.date),
+      });
     }
     for (const i of Object.values(conn.income)) {
-      out.push({ kind: "income", key: `i:${i.id}`, id: i.id, at: i.createdAt, title: i.source, amount: i.amountMinor, currency: i.currency, status: i.status, number: null, day: i.date, editId: null, project: false, photo: false });
+      const l = linked.get(`income:${i.id}`);
+      out.push({
+        kind: "income",
+        key: `i:${i.id}`,
+        id: i.id,
+        at: i.createdAt,
+        title: l?.title ?? i.source,
+        amount: l?.amountMinor ?? i.amountMinor,
+        currency: l?.currency ?? i.currency,
+        status: i.status,
+        number: null,
+        day: l?.date ?? i.date,
+        editId: null,
+        project: false,
+        photo: false,
+        edited: !!l && (l.amountMinor !== i.amountMinor || l.title !== i.source || l.date !== i.date),
+      });
     }
     // Not on the desktop yet (e.g. added offline).
     for (const i of queued) {
@@ -62,7 +111,7 @@ export function HistoryScreen({ navigation }: TabScreen<"History">) {
         out.push({ kind: "income", key: `u:${i.uploadId}`, id: i.uploadId, at: i.capturedAt, title: i.body.source, amount: i.body.amountMinor, currency: i.body.currency, status, number: null, day: i.body.date, editId, project: false, photo: false });
     }
     return out.filter((e) => filter === "all" || e.kind === filter).sort((a, b) => b.at.localeCompare(a.at));
-  }, [conn.receipts, conn.quick, conn.income, queued, filter]);
+  }, [conn.receipts, conn.quick, conn.income, conn.desktop, queued, filter]);
 
   // Group by the day it was recorded on this phone.
   const sections = useMemo(() => {
@@ -136,11 +185,18 @@ export function HistoryScreen({ navigation }: TabScreen<"History">) {
               </T>
             </Row>
             <Row style={{ justifyContent: "space-between" }}>
-              {item.kind === "receipt" ? (
-                <StageBadge stage={item.stage} />
-              ) : (
-                <Badge label={STATUS[item.status]?.label ?? "Waiting for approval"} tone={STATUS[item.status]?.tone ?? "warning"} />
-              )}
+              <Row>
+                {item.kind === "receipt" ? (
+                  item.removed ? <Badge label="Removed on desktop" tone="danger" /> : <StageBadge stage={item.stage} />
+                ) : (
+                  <Badge label={STATUS[item.status]?.label ?? "Waiting for approval"} tone={STATUS[item.status]?.tone ?? "warning"} />
+                )}
+                {item.kind !== "receipt" && item.edited && (
+                  <T size={11} color="textMuted">
+                    edited on desktop
+                  </T>
+                )}
+              </Row>
               <T size={12} color="textMuted">
                 {item.number ?? (item.kind === "receipt" ? "Receipt" : `${item.kind === "income" ? "Income" : "Expense"} · ${formatDate(item.day)}`)}
               </T>

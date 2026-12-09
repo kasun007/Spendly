@@ -491,3 +491,36 @@ async fn pdf_receipts_are_rendered_to_an_image() {
     let enhanced = row.enhanced_path.expect("the first page was rendered and enhanced");
     assert!(std::path::Path::new(&enhanced).exists());
 }
+
+#[tokio::test]
+async fn desktop_data_follows_desktop_edits_and_deletions() {
+    let dir = tempfile::tempdir().unwrap();
+    let ledger = std::sync::Arc::new(spendly_lib::ledger::Ledger::open(&dir.path().join("ledger.db")).unwrap());
+    let mut state = AppState::with_store(Store::open_in_memory().unwrap(), dir.path().join("receipts"), "test", None).unwrap();
+    state.ledger = Some(ledger.clone());
+    let ctx = Ctx { app: api::router(state.clone()), state, _dir: dir };
+    let token = pair(&ctx, "phone-sync").await;
+    let device_id = ctx.state.store.list_devices().unwrap().into_iter().find(|d| d.name == "Test Phone").unwrap().id;
+
+    // Approved from this phone, then edited on the desktop.
+    ledger
+        .put(
+            "expense",
+            &[json!({ "id": "e1", "number": "EXP-5001", "date": "2026-12-08", "vendorName": "Keells (edited)", "amountMinor": 2_500, "currency": "LKR",
+                      "categoryId": "cat-food", "status": "paid", "origin": { "deviceId": device_id, "kind": "quick", "id": "q1" } })],
+        )
+        .unwrap();
+    let (status, body) = send(&ctx.app, get("/api/v1/desktop-data", Some(&token))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["linked"][0]["sourceId"], "q1");
+    assert_eq!(body["linked"][0]["title"], "Keells (edited)");
+    assert_eq!(body["recent"][0]["number"], "EXP-5001");
+    assert_eq!(body["numbers"], json!(["EXP-5001"]));
+
+    // Deleted on the desktop: gone from both lists.
+    ledger.delete("expense", &["e1".into()]).unwrap();
+    let (_, body) = send(&ctx.app, get("/api/v1/desktop-data", Some(&token))).await;
+    assert!(body["linked"].as_array().unwrap().is_empty());
+    assert!(body["numbers"].as_array().unwrap().is_empty());
+    assert_eq!(send(&ctx.app, get("/api/v1/desktop-data", None)).await.0, StatusCode::UNAUTHORIZED);
+}

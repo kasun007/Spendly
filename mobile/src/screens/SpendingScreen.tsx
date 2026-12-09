@@ -260,7 +260,9 @@ export function SpendingScreen({ navigation }: TabScreen<"Spending">) {
           </>
         )}
 
-        {budgets.length > 0 && (
+        {conn.desktop && conn.desktop.recent.length > 0 && <RecentOnDesktop />}
+
+      {budgets.length > 0 && (
           <Card>
             <T weight="600">Budgets this month</T>
             {budgets.map((b) => {
@@ -450,5 +452,50 @@ function Bars({
         ))}
       </View>
     </View>
+  );
+}
+
+/** The latest expenses saved on the desktop (from any source), kept in sync live. */
+function RecentOnDesktop() {
+  const c = useColors();
+  const conn = useConnection();
+  const [all, setAll] = useState(false);
+  const list = conn.desktop?.recent ?? [];
+  const shown = all ? list : list.slice(0, 8);
+  return (
+    <Card>
+      <Row style={{ justifyContent: "space-between" }}>
+        <T weight="600">Recent expenses</T>
+        <T size={12} color="textMuted">
+          On your desktop
+        </T>
+      </Row>
+      {shown.map((e) => {
+        const cat = conn.allCategories.find((x) => x.id === e.categoryId);
+        return (
+          <View key={e.id} accessible accessibilityLabel={`${e.vendorName}, ${formatMoney(e.amountMinor, e.currency)}, ${formatDate(e.date)}${e.status === "unpaid" ? ", unpaid" : ""}`} style={{ gap: 2 }}>
+            <Row style={{ justifyContent: "space-between" }}>
+              <Row style={{ flex: 1 }}>
+                <View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: cat?.color ?? c.textMuted }} />
+                <T numberOfLines={1} style={{ flex: 1 }}>
+                  {e.vendorName}
+                </T>
+              </Row>
+              <T weight="600">{formatMoney(e.amountMinor, e.currency)}</T>
+            </Row>
+            <T size={12} color={e.status === "unpaid" ? "warning" : "textMuted"}>
+              {[formatDate(e.date), cat?.name, e.projectName, e.status === "unpaid" ? "Unpaid" : null, e.number].filter(Boolean).join(" · ")}
+            </T>
+          </View>
+        );
+      })}
+      {list.length > 8 && (
+        <Pressable accessibilityRole="button" onPress={() => setAll((a) => !a)} hitSlop={8}>
+          <T size={13} color="brand" weight="500">
+            {all ? "Show fewer" : `Show all ${list.length}`}
+          </T>
+        </Pressable>
+      )}
+    </Card>
   );
 }

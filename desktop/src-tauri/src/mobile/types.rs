@@ -364,6 +364,9 @@ pub enum WsServerMessage {
     /// Categories or vendors changed on the desktop: refresh them.
     #[serde(rename = "reference.changed")]
     ReferenceChanged,
+    /// Desktop data changed: refresh summaries, budgets and the desktop's copy of what you sent.
+    #[serde(rename = "data.changed")]
+    DataChanged,
     #[serde(rename = "pong")]
     Pong,
 }
@@ -386,6 +389,8 @@ pub enum MobileEvent {
     Project { project: Project },
     Income { income: QuickIncome },
     ReferenceChanged,
+    /// Something was saved, changed or deleted on the desktop (expenses, income, budgets...).
+    DataChanged,
     DeviceRevoked { device_id: String },
     DevicesChanged,
     ServerChanged,

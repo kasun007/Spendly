@@ -108,5 +108,6 @@ export function quickToExpense(q: QuickExpense, vendorId: string, projectName?: 
     needsReview: true,
     ...(q.projectId ? { projectId: projectKey(q.deviceId, q.projectId), projectName: projectName ?? "Phone project" } : {}),
     ...(q.photoId ? { receiptId: `${MOBILE_RECEIPT_PREFIX}${q.photoId}` } : {}),
+    origin: { deviceId: q.deviceId, kind: "quick", id: q.id },
   };
 }

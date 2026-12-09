@@ -25,6 +25,7 @@ export function PhoneIncome() {
           amountMinor: draft.amountMinor,
           currency: (["LKR", "USD", "EUR", "GBP", "INR"].includes(draft.currency) ? draft.currency : "LKR") as CurrencyCode,
           note: draft.note ?? undefined,
+          origin: { deviceId: draft.deviceId, kind: "income", id: draft.id },
         });
       }
       await mobile.resolveIncome(draft.id, accept);

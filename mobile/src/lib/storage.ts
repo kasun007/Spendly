@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 import type { LocalProject, ProjectExpense, QueueItem } from "./core";
-import type { BudgetUse, SummaryResponse } from "../../../shared/src/mobile-api";
+import type { BudgetUse, DesktopData, SummaryResponse } from "../../../shared/src/mobile-api";
 
 /**
  * Secrets (device token) live in SecureStore (Keychain / Keystore), readable only while the
@@ -19,6 +19,7 @@ const K = {
   projects: "spendly.projects.v1",
   summary: "spendly.summary.v1",
   budgets: "spendly.budgets.v1",
+  desktop: "spendly.desktopData.v1",
 };
 
 export interface SavedConnection {
@@ -109,4 +110,14 @@ export const storage = {
     }
   },
   saveBudgets: (b: BudgetUse[]) => AsyncStorage.setItem(K.budgets, JSON.stringify(b)),
+
+  async loadDesktop(): Promise<DesktopData | null> {
+    try {
+      const raw = await AsyncStorage.getItem(K.desktop);
+      return raw ? (JSON.parse(raw) as DesktopData) : null;
+    } catch {
+      return null;
+    }
+  },
+  saveDesktop: (d: DesktopData) => AsyncStorage.setItem(K.desktop, JSON.stringify(d)),
 };

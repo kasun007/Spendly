@@ -257,6 +257,39 @@ export interface SummaryResponse {
   expenseCount: number;
 }
 
+/* ---------- The desktop's data (GET /api/v1/desktop-data) ---------- */
+
+export interface DesktopExpense {
+  id: string;
+  number: string | null;
+  date: string;
+  vendorName: string;
+  amountMinor: number;
+  currency: string;
+  categoryId: string;
+  status: string;
+  projectName: string | null;
+}
+
+/** The desktop's current version of something this phone sent. */
+export interface LinkedRecord {
+  kind: "quick" | "receipt" | "income";
+  sourceId: string;
+  number: string | null;
+  date: string;
+  title: string;
+  amountMinor: number;
+  currency: string;
+  categoryId: string;
+  status: string;
+}
+
+export interface DesktopData {
+  recent: DesktopExpense[];
+  linked: LinkedRecord[];
+  numbers: string[];
+}
+
 /* ---------- Reference data ---------- */
 
 export interface Category {
@@ -285,6 +318,7 @@ export type WsServerMessage =
   | { type: "income.status"; income: QuickIncome }
   | { type: "device.revoked" }
   | { type: "reference.changed" }
+  | { type: "data.changed" }
   | { type: "pong" };
 
 /* ---------- Errors ---------- */

@@ -205,13 +205,22 @@ fn ledger_list(l: LedgerState<'_>, kind: String) -> Result<Vec<serde_json::Value
 }
 
 #[tauri::command]
-fn ledger_put(l: LedgerState<'_>, kind: String, records: Vec<serde_json::Value>) -> Result<(), String> {
-    l.put(&kind, &records)
+fn ledger_put(l: LedgerState<'_>, c: Ctl<'_>, kind: String, records: Vec<serde_json::Value>) -> Result<(), String> {
+    l.put(&kind, &records)?;
+    data_changed(&c);
+    Ok(())
+}
+
+/// Tell connected phones that desktop data changed, so they refresh right away.
+fn data_changed(c: &MobileController) {
+    let _ = c.state.events.send(mobile::types::MobileEvent::DataChanged);
 }
 
 #[tauri::command]
-fn ledger_delete(l: LedgerState<'_>, kind: String, ids: Vec<String>) -> Result<usize, String> {
-    l.delete(&kind, &ids)
+fn ledger_delete(l: LedgerState<'_>, c: Ctl<'_>, kind: String, ids: Vec<String>) -> Result<usize, String> {
+    let n = l.delete(&kind, &ids)?;
+    data_changed(&c);
+    Ok(n)
 }
 
 #[tauri::command]
@@ -233,8 +242,10 @@ fn ledger_snapshot(l: LedgerState<'_>) -> Result<LedgerSnapshot, String> {
 }
 
 #[tauri::command]
-fn ledger_restore(l: LedgerState<'_>, snapshot: LedgerSnapshot) -> Result<usize, String> {
-    l.restore(&snapshot.records, snapshot.next_number)
+fn ledger_restore(l: LedgerState<'_>, c: Ctl<'_>, snapshot: LedgerSnapshot) -> Result<usize, String> {
+    let n = l.restore(&snapshot.records, snapshot.next_number)?;
+    data_changed(&c);
+    Ok(n)
 }
 
 #[derive(serde::Serialize)]

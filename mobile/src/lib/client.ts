@@ -5,6 +5,7 @@ import type {
   PairRequest,
   PairResponse,
   BudgetUse,
+  DesktopData,
   ProjectRequest,
   ProjectResponse,
   QuickExpense,
@@ -104,6 +105,7 @@ export class DesktopClient {
   vendors = () => request<Vendor[]>(`${this.base}/vendors`, { headers: this.auth() });
   summary = () => request<SummaryResponse>(`${this.base}/summary`, { headers: this.auth() });
   budgets = () => request<BudgetUse[]>(`${this.base}/budgets`, { headers: this.auth() });
+  desktopData = (limit = 50) => request<DesktopData>(`${this.base}/desktop-data?limit=${limit}`, { headers: this.auth() });
   incomeList = () => request<QuickIncome[]>(`${this.base}/income/quick`, { headers: this.auth() });
 
   createIncome = (body: QuickIncomeRequest) =>

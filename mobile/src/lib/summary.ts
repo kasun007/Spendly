@@ -31,11 +31,10 @@ export function useSummary() {
     }
   }, [conn.client, conn.phase]);
 
-  // Refresh on connect, and again when the desktop approves something from this phone.
-  const approvedCount = Object.values(conn.quick).filter((q) => q.status === "accepted").length;
+  // Refresh on connect, and whenever the desktop says its data changed.
   useEffect(() => {
     void refresh();
-  }, [refresh, approvedCount]);
+  }, [refresh, conn.dataVersion]);
 
   return { summary, loading, error, refresh };
 }
@@ -49,7 +48,6 @@ export function useBudgets() {
     void storage.loadBudgets().then((b) => b && setBudgets((cur) => (cur.length ? cur : b)));
   }, []);
 
-  const approvedCount = Object.values(conn.quick).filter((q) => q.status === "accepted").length;
   useEffect(() => {
     if (!conn.client || conn.phase !== "online") return;
     void conn.client.budgets().then((res) => {
@@ -58,7 +56,7 @@ export function useBudgets() {
         void storage.saveBudgets(res.body);
       }
     });
-  }, [conn.client, conn.phase, approvedCount]);
+  }, [conn.client, conn.phase, conn.dataVersion]);
 
   return budgets;
 }

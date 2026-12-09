@@ -50,13 +50,24 @@ export interface Expense {
   originalCurrency?: CurrencyCode;
   /** Base units per 1 original unit, as typed ("302.75"). */
   fxRate?: string;
+  /** What a paired phone sent that became this record, so the phone can follow later edits. */
+  origin?: RecordOrigin;
   /** Set for expenses that came from a phone project (see lib/mobile.ts projectKey). */
   projectId?: string;
   projectName?: string;
 }
 
+/** Links a desktop record back to the phone item it came from. */
+export interface RecordOrigin {
+  deviceId: string;
+  kind: "quick" | "receipt" | "income";
+  /** The phone item's server id (quick expense, receipt or income draft). */
+  id: string;
+}
+
 export interface Income {
   id: string;
+  origin?: RecordOrigin;
   date: ISODate;
   source: string;
   categoryId: string;

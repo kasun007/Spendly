@@ -242,7 +242,7 @@ async function receiptToExpense(id: string, data: ReceiptApproval, status: Expen
   return expense;
 }
 
-async function expenseFromReceipt(id: string, data: ReceiptApproval, status: Expense["status"]): Promise<Expense> {
+async function expenseFromReceipt(id: string, data: ReceiptApproval, status: Expense["status"], origin?: Expense["origin"]): Promise<Expense> {
   const vendor = vendorFor(data.vendor);
   learnCategory(vendor, data.categoryId, status);
   const expense: Expense = {
@@ -261,10 +261,18 @@ async function expenseFromReceipt(id: string, data: ReceiptApproval, status: Exp
     receiptId: id,
     recurring: false,
     needsReview: status === "draft",
+    ...(origin ? { origin } : {}),
   };
   await persist([expense]);
   expenses = [...expenses, expense];
   return expense;
+}
+
+/** Which phone a receipt came from (none for receipts added on this computer). */
+async function receiptOrigin(id: string): Promise<Expense["origin"]> {
+  const key = mobileReceiptKey(id);
+  const r = (await inboxOrEmpty()).receipts.find((x) => x.id === key);
+  return r && r.deviceId !== "desktop" ? { deviceId: r.deviceId, kind: "receipt", id: key } : undefined;
 }
 
 /** Local sample receipts followed by receipts uploaded from paired phones (desktop app only). */
@@ -644,6 +652,7 @@ export const mockApi: Api = {
         projectId: draft.projectId,
         projectName: draft.projectName,
         receiptId: draft.receiptId,
+        origin: draft.origin,
       });
       await mobile.resolveQuick(mobileQuickKey(id), true, created.number);
       return created;
@@ -715,7 +724,7 @@ export const mockApi: Api = {
 
   async approveReceipt(id, data) {
     if (isMobileReceiptId(id)) {
-      const expense = await expenseFromReceipt(id, data, "paid");
+      const expense = await expenseFromReceipt(id, data, "paid", await receiptOrigin(id));
       await mobile.resolveReceipt(mobileReceiptKey(id), true, expense.number);
       return delay(expense, 0);
     }
@@ -724,7 +733,7 @@ export const mockApi: Api = {
 
   async saveReceiptDraft(id, data) {
     if (isMobileReceiptId(id)) {
-      const expense = await expenseFromReceipt(id, data, "draft");
+      const expense = await expenseFromReceipt(id, data, "draft", await receiptOrigin(id));
       await mobile.resolveReceipt(mobileReceiptKey(id), true, expense.number);
       return delay(expense, 0);
     }

@@ -6,6 +6,7 @@ import type {
   PairingPayload,
   QuickExpense,
   QuickIncome,
+  DesktopData,
   ReceiptSummary,
   StatusResponse,
   Vendor,
@@ -35,6 +36,10 @@ interface ConnectionCtx {
   income: Record<string, QuickIncome>;
   /** Active expense categories, for pickers. */
   categories: Category[];
+  /** The desktop's current data: recent expenses and its version of what this phone sent. */
+  desktop: DesktopData | null;
+  /** Goes up whenever the desktop says its data changed; hooks re-fetch on it. */
+  dataVersion: number;
   /** Every category including archived and income ones, for showing names. */
   allCategories: Category[];
   vendors: Vendor[];
@@ -63,6 +68,9 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   const [receipts, setReceipts] = useState<Record<string, ReceiptSummary>>({});
   const [quick, setQuick] = useState<Record<string, QuickExpense>>({});
   const [income, setIncome] = useState<Record<string, QuickIncome>>({});
+  const [desktop, setDesktop] = useState<DesktopData | null>(null);
+  const [dataVersion, setDataVersion] = useState(0);
+  const dataTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [categories, setCategories] = useState<Category[]>(FALLBACK_CATEGORIES);
   const [allCategories, setAllCategories] = useState<Category[]>(sharedCategories as Category[]);
   const [vendors, setVendors] = useState<Vendor[]>([]);
@@ -82,6 +90,20 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   const rememberReceipt = useCallback((r: ReceiptSummary) => setReceipts((m) => ({ ...m, [r.id]: r })), []);
   const rememberQuick = useCallback((q: QuickExpense) => setQuick((m) => ({ ...m, [q.id]: q })), []);
   const rememberIncome = useCallback((i: QuickIncome) => setIncome((m) => ({ ...m, [i.id]: i })), []);
+
+  // Last known desktop data, for offline viewing.
+  useEffect(() => {
+    void storage.loadDesktop().then((d) => d && setDesktop((cur) => cur ?? d));
+  }, []);
+
+  const refreshDesktop = useCallback(async () => {
+    if (!client) return;
+    const res = await client.desktopData();
+    if (res.body) {
+      setDesktop(res.body);
+      void storage.saveDesktop(res.body);
+    }
+  }, [client]);
 
   /* ---------- Load saved pairing ---------- */
   useEffect(() => {
@@ -121,6 +143,8 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       client.incomeList(),
     ]);
     if (inc.body) setIncome(Object.fromEntries(inc.body.map((x) => [x.id, x])));
+    void refreshDesktop();
+    setDataVersion((v) => v + 1);
     if (r.body) setReceipts(Object.fromEntries(r.body.map((x) => [x.id, x])));
     if (q.body) setQuick(Object.fromEntries(q.body.map((x) => [x.id, x])));
     if (s.body) setStatus(s.body);
@@ -129,7 +153,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       setCategories(cats.body.filter((c) => c.kind === "expense" && !c.archived));
     }
     if (vens.body) setVendors(vens.body);
-  }, [client]);
+  }, [client, refreshDesktop]);
 
   const forget = useCallback(
     async (next: Phase, message: string | null) => {
@@ -202,6 +226,14 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
         case "reference.changed":
           void refresh();
           break;
+        case "data.changed":
+          // Changes often come in bursts (e.g. "Approve all"): refresh once they settle.
+          if (dataTimer.current) clearTimeout(dataTimer.current);
+          dataTimer.current = setTimeout(() => {
+            setDataVersion((v) => v + 1);
+            void refreshDesktop();
+          }, 600);
+          break;
         case "device.revoked":
           void forget("revoked", "This phone was disconnected from the desktop. Pair again to keep sending receipts.");
           break;
@@ -222,7 +254,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       if (ev.code === 1001) setLastError("Mobile connectivity was turned off on the desktop.");
       scheduleRetry();
     };
-  }, [client, connection, token, closeSocket, refresh, rememberReceipt, rememberQuick, forget]);
+  }, [client, connection, token, closeSocket, refresh, refreshDesktop, rememberReceipt, rememberQuick, forget]);
 
   useEffect(() => {
     if (client) connect();
@@ -285,6 +317,8 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
     receipts,
     quick,
     income,
+    desktop,
+    dataVersion,
     categories,
     allCategories,
     vendors,

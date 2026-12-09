@@ -15,6 +15,7 @@ use axum::{
     Json, Router,
 };
 use axum::extract::multipart::MultipartError;
+use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use tokio::sync::broadcast::error::RecvError;
 
@@ -41,6 +42,7 @@ pub fn router(state: AppState) -> Router {
         .route("/projects", post(push_project).get(list_projects))
         .route("/income/quick", post(create_income).get(list_income))
         .route("/budgets", get(budgets))
+        .route("/desktop-data", get(desktop_data))
         .route("/summary", get(summary))
         .route("/categories", get(categories))
         .route("/vendors", get(vendors))
@@ -486,6 +488,23 @@ async fn budgets(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<Json<Ve
     Ok(Json(super::summary::budget_uses(&budgets, &expenses, &s.categories(), today)))
 }
 
+#[derive(Deserialize)]
+struct LimitQuery {
+    limit: Option<usize>,
+}
+
+async fn desktop_data(
+    State(s): State<AppState>,
+    AuthDevice(device): AuthDevice,
+    axum::extract::Query(q): axum::extract::Query<LimitQuery>,
+) -> ApiResult<Json<super::summary::DesktopData>> {
+    let (expenses, income) = match &s.ledger {
+        Some(l) => (l.list("expense").map_err(ApiError::Internal)?, l.list("income").map_err(ApiError::Internal)?),
+        None => (Vec::new(), Vec::new()),
+    };
+    Ok(Json(super::summary::desktop_data(&expenses, &income, &device.id, q.limit.unwrap_or(30).clamp(1, 200))))
+}
+
 /* ---------- Reference data ---------- */
 
 async fn categories(State(s): State<AppState>, _d: AuthDevice) -> Json<Vec<Category>> {
@@ -549,6 +568,7 @@ async fn ws_session(s: AppState, mut socket: WebSocket) {
                     Ok(MobileEvent::Receipt { receipt }) if receipt.device_id == device.id => Some(WsServerMessage::ReceiptStatus { receipt }),
                     Ok(MobileEvent::Quick { expense }) if expense.device_id == device.id => Some(WsServerMessage::QuickStatus { expense }),
                     Ok(MobileEvent::ReferenceChanged) => Some(WsServerMessage::ReferenceChanged),
+                    Ok(MobileEvent::DataChanged) => Some(WsServerMessage::DataChanged),
                     Ok(MobileEvent::Income { income }) if income.device_id == device.id => Some(WsServerMessage::IncomeStatus { income }),
                     Ok(MobileEvent::DeviceRevoked { device_id }) if device_id == device.id => {
                         let _ = socket.send(ws_text(&WsServerMessage::DeviceRevoked)).await;

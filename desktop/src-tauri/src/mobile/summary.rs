@@ -157,6 +157,110 @@ pub fn build_summary(expenses: &[Value], today: NaiveDate, currency: &str) -> Su
     }
 }
 
+/// An expense as it currently is on the desktop.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopExpense {
+    pub id: String,
+    pub number: Option<String>,
+    pub date: String,
+    pub vendor_name: String,
+    pub amount_minor: i64,
+    pub currency: String,
+    pub category_id: String,
+    pub status: String,
+    pub project_name: Option<String>,
+}
+
+/// The desktop's current version of something this phone sent (linked through the record's
+/// `origin: { deviceId, kind, id }`) (after approval), so edits and
+/// deletions on the desktop show on the phone.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedRecord {
+    /// "quick" | "receipt" | "income": what the phone sent.
+    pub kind: String,
+    /// The phone-side record's server id (quick expense, receipt or income draft id).
+    pub source_id: String,
+    pub number: Option<String>,
+    pub date: String,
+    pub title: String,
+    pub amount_minor: i64,
+    pub currency: String,
+    pub category_id: String,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopData {
+    pub recent: Vec<DesktopExpense>,
+    pub linked: Vec<LinkedRecord>,
+    /// Every saved expense number, so the phone can tell an expense was deleted on the desktop.
+    pub numbers: Vec<String>,
+}
+
+fn str_of(v: &Value, k: &str) -> Option<String> {
+    v.get(k).and_then(Value::as_str).map(str::to_string)
+}
+
+/// Recent saved expenses (drafts excluded) and the records that came from `device_id`.
+pub fn desktop_data(expenses: &[Value], income: &[Value], device_id: &str, limit: usize) -> DesktopData {
+    let mut recent: Vec<DesktopExpense> = expenses
+        .iter()
+        .filter(|e| str_of(e, "status").as_deref() != Some("draft"))
+        .filter_map(|e| {
+            Some(DesktopExpense {
+                id: str_of(e, "id")?,
+                number: str_of(e, "number"),
+                date: str_of(e, "date")?,
+                vendor_name: str_of(e, "vendorName").unwrap_or_default(),
+                amount_minor: e.get("amountMinor")?.as_i64()?,
+                currency: str_of(e, "currency").unwrap_or_else(|| "LKR".into()),
+                category_id: str_of(e, "categoryId").unwrap_or_default(),
+                status: str_of(e, "status").unwrap_or_else(|| "paid".into()),
+                project_name: str_of(e, "projectName"),
+            })
+        })
+        .collect();
+    recent.sort_by(|a, b| b.date.cmp(&a.date).then(b.number.cmp(&a.number)));
+    recent.truncate(limit);
+
+    let mine = |r: &&Value| r.pointer("/origin/deviceId").and_then(Value::as_str) == Some(device_id);
+    let mut linked: Vec<LinkedRecord> = expenses
+        .iter()
+        .filter(mine)
+        .filter_map(|e| {
+            Some(LinkedRecord {
+                kind: e.pointer("/origin/kind")?.as_str()?.to_string(),
+                source_id: e.pointer("/origin/id")?.as_str()?.to_string(),
+                number: str_of(e, "number"),
+                date: str_of(e, "date")?,
+                title: str_of(e, "vendorName").unwrap_or_default(),
+                amount_minor: e.get("amountMinor")?.as_i64()?,
+                currency: str_of(e, "currency").unwrap_or_else(|| "LKR".into()),
+                category_id: str_of(e, "categoryId").unwrap_or_default(),
+                status: str_of(e, "status").unwrap_or_else(|| "paid".into()),
+            })
+        })
+        .collect();
+    linked.extend(income.iter().filter(mine).filter(|i| i.get("deleted").is_none()).filter_map(|i| {
+        Some(LinkedRecord {
+            kind: "income".into(),
+            source_id: i.pointer("/origin/id")?.as_str()?.to_string(),
+            number: None,
+            date: str_of(i, "date")?,
+            title: str_of(i, "source").unwrap_or_default(),
+            amount_minor: i.get("amountMinor")?.as_i64()?,
+            currency: str_of(i, "currency").unwrap_or_else(|| "LKR".into()),
+            category_id: str_of(i, "categoryId").unwrap_or_default(),
+            status: "saved".into(),
+        })
+    }));
+    let numbers = expenses.iter().filter_map(|e| str_of(e, "number")).collect();
+    DesktopData { recent, linked, numbers }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct BudgetUse {
@@ -269,6 +373,30 @@ mod tests {
         assert_eq!(u.len(), 2);
         assert_eq!((u[0].name.as_str(), u[0].spent_minor, u[0].status.as_str()), ("Overall", 2_350, "ok"));
         assert_eq!((u[1].name.as_str(), u[1].spent_minor, u[1].status.as_str()), ("Food", 1_850, "near"));
+    }
+
+    #[test]
+    fn desktop_data_lists_recent_and_this_phones_records() {
+        let expenses = vec![
+            json!({ "id": "a", "number": "EXP-5001", "date": "2026-12-01", "vendorName": "Keells", "amountMinor": 100, "currency": "LKR", "categoryId": "cat-food", "status": "paid",
+                    "origin": { "deviceId": "phone-1", "kind": "quick", "id": "q1" } }),
+            json!({ "id": "b", "number": "EXP-5002", "date": "2026-12-05", "vendorName": "Fuel", "amountMinor": 200, "categoryId": "cat-fuel", "status": "unpaid" }),
+            json!({ "id": "c", "date": "2026-12-06", "vendorName": "Draft", "amountMinor": 300, "categoryId": "cat-food", "status": "draft" }),
+            json!({ "id": "d", "number": "EXP-5003", "date": "2026-12-02", "vendorName": "Other phone", "amountMinor": 50, "categoryId": "cat-food", "status": "paid",
+                    "origin": { "deviceId": "phone-2", "kind": "quick", "id": "q9" } }),
+        ];
+        // Income entered on the desktop (not linked) and one approved from this phone.
+        let income = vec![
+            json!({ "id": "i", "date": "2026-12-03", "source": "Client", "amountMinor": 900, "categoryId": "cat-client" }),
+        ];
+        let income_linked = vec![json!({ "id": "i2", "date": "2026-12-03", "source": "Client", "origin": { "deviceId": "phone-1", "kind": "income", "id": "inc1" }, "amountMinor": 900, "categoryId": "cat-client" })];
+        let d = desktop_data(&expenses, &income, "phone-1", 2);
+        assert_eq!(d.recent.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["b", "d"], "newest first, drafts excluded, limited");
+        assert_eq!(d.linked.len(), 1);
+        assert_eq!((d.linked[0].kind.as_str(), d.linked[0].source_id.as_str(), d.linked[0].title.as_str()), ("quick", "q1", "Keells"));
+        let d2 = desktop_data(&expenses, &income_linked, "phone-1", 10);
+        assert!(d2.linked.iter().any(|l| l.kind == "income" && l.source_id == "inc1"));
+        assert_eq!(d.numbers, ["EXP-5001", "EXP-5002", "EXP-5003"]);
     }
 
     #[test]

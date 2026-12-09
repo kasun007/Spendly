@@ -178,7 +178,21 @@ async fn run(state: &AppState, id: &str) -> Result<(), ApiError> {
     // 3. Extract
     stage(state, id, ReceiptStage::Extracting, None);
     let known: Vec<String> = state.vendors().iter().map(|v| v.name.clone()).collect();
-    let extracted = text.as_deref().map(|t| extract_with(t, &known));
+    let mut extracted = text.as_deref().map(|t| extract_with(t, &known));
+    // Optional AI assist: only the OCR text is sent, and only when the user turned it on.
+    let mut ai_note: Option<String> = None;
+    if let (Some(t), true) = (&text, state.ai_assist.load(std::sync::atomic::Ordering::Relaxed)) {
+        if let Some(key) = super::ai::api_key() {
+            let readable = t.replace(PASS_SEPARATOR, "\n--- second OCR pass (table layout) ---\n");
+            match super::ai::read_receipt(&key, &readable).await {
+                Ok(ai) => extracted = Some(match extracted.take() {
+                    Some(rules) => super::ai::merge(rules, ai),
+                    None => ai,
+                }),
+                Err(msg) => ai_note = Some(msg),
+            }
+        }
+    }
     state.store.set_extracted(id, extracted.as_ref())?;
 
     // 4. Ready for review on the desktop
@@ -190,6 +204,7 @@ async fn run(state: &AppState, id: &str) -> Result<(), ApiError> {
         (None, false, false) => Some("Text recognition isn't installed on the desktop. Enter the details there."),
         (None, false, true) => Some("Couldn't read text from this photo. Enter the details on the desktop."),
     };
+    let detail = ai_note.as_deref().or(detail);
     stage(state, id, ReceiptStage::ReadyForReview, detail);
     Ok(())
 }

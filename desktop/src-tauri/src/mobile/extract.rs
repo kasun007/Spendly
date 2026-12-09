@@ -110,6 +110,7 @@ pub fn extract_with(text: &str, known_vendors: &[String]) -> ExtractedSummary {
         subtotal_minor,
         discount_minor,
         items,
+        vat_minor: None,
     }
 }
 

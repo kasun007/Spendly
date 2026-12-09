@@ -123,6 +123,8 @@ pub struct ExtractedSummary {
     pub discount_minor: Option<i64>,
     #[serde(default)]
     pub items: Vec<ExtractedItem>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vat_minor: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

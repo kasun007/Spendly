@@ -76,7 +76,7 @@ export async function reviewFromInbox(r: InboxReceipt, queue: ReceiptReview["que
       category: { value: null, score: 0 },
       paymentMethod: { value: paymentMethod, score: score(!!paymentMethod) },
       currency: { value: asCurrency(e?.currency ?? "LKR"), score: 0.74, hint: "From your default currency." },
-      vat: { value: null, score: 0 },
+      vat: { value: e?.vatMinor ?? null, score: score(e?.vatMinor != null) },
     },
     items,
     subtotal: { value: subtotal, score: score(subtotal != null) },

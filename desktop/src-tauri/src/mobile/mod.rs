@@ -4,6 +4,7 @@
 //! `MobileController` starts/stops the LAN server on demand and exposes desktop-side
 //! operations (pairing QR, devices, revoke, inbox) to Tauri commands.
 
+pub mod ai;
 pub mod api;
 pub mod error;
 pub mod extract;
@@ -49,6 +50,8 @@ pub struct AppState {
     /// Languages the installed Tesseract knows, and whether to also read Sinhala.
     pub tesseract_langs: Arc<Vec<String>>,
     pub read_sinhala: Arc<std::sync::atomic::AtomicBool>,
+    /// Optional AI assist (off by default; the API key lives in the OS keychain).
+    pub ai_assist: Arc<std::sync::atomic::AtomicBool>,
     /// The desktop's saved expenses, for the phone's spending summary (None in tests/examples).
     pub ledger: Option<Arc<crate::ledger::Ledger>>,
     ws_connections: Arc<Mutex<HashMap<String, usize>>>,
@@ -62,6 +65,11 @@ impl AppState {
         } else {
             "eng".into()
         }
+    }
+
+    pub fn set_ai_assist(&self, on: bool) {
+        self.ai_assist.store(on, std::sync::atomic::Ordering::Relaxed);
+        let _ = self.store.meta_set("ai_assist", if on { "1" } else { "0" });
     }
 
     pub fn set_read_sinhala(&self, on: bool) {
@@ -107,6 +115,7 @@ impl AppState {
             .map_err(|e| e.to_string())?;
         let (events, _) = broadcast::channel(256);
         let read_sinhala = store.meta_get("ocr_sinhala").ok().flatten().as_deref() == Some("1");
+        let ai_assist = store.meta_get("ai_assist").ok().flatten().as_deref() == Some("1");
         let langs = tesseract.as_deref().map(pipeline::tesseract_languages).unwrap_or_default();
         Ok(Self {
             store: Arc::new(store),
@@ -121,6 +130,7 @@ impl AppState {
             vendors: Arc::new(std::sync::RwLock::new(serde_json::from_str(VENDORS_JSON).expect("shared/data/vendors.json is valid"))),
             tesseract_langs: Arc::new(langs),
             read_sinhala: Arc::new(std::sync::atomic::AtomicBool::new(read_sinhala)),
+            ai_assist: Arc::new(std::sync::atomic::AtomicBool::new(ai_assist)),
             ledger: None,
             ws_connections: Arc::new(Mutex::new(HashMap::new())),
         })

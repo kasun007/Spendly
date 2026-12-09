@@ -139,6 +139,42 @@ fn ocr_info(c: Ctl<'_>) -> OcrInfo {
     }
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AiStatus {
+    enabled: bool,
+    has_key: bool,
+}
+
+#[tauri::command]
+fn ai_status(c: Ctl<'_>) -> AiStatus {
+    AiStatus { enabled: c.state.ai_assist.load(std::sync::atomic::Ordering::Relaxed), has_key: mobile::ai::api_key().is_some() }
+}
+
+/// Save the key to the OS keychain after checking it with a tiny request.
+#[tauri::command]
+async fn ai_set_key(key: String) -> Result<(), String> {
+    mobile::ai::read_receipt(key.trim(), "SHOP\nTOTAL 100.00").await.map_err(|e| {
+        if e.contains("rejected") { "The Claude API rejected this key.".to_string() } else { e }
+    })?;
+    mobile::ai::set_api_key(&key)
+}
+
+#[tauri::command]
+fn ai_clear_key(c: Ctl<'_>) -> Result<(), String> {
+    c.state.set_ai_assist(false);
+    mobile::ai::clear_api_key()
+}
+
+#[tauri::command]
+fn ai_set_enabled(c: Ctl<'_>, on: bool) -> Result<(), String> {
+    if on && mobile::ai::api_key().is_none() {
+        return Err("Add an API key first.".into());
+    }
+    c.state.set_ai_assist(on);
+    Ok(())
+}
+
 #[tauri::command]
 fn set_read_sinhala(c: Ctl<'_>, on: bool) {
     c.state.set_read_sinhala(on);
@@ -321,6 +357,10 @@ pub fn run() {
             import_receipt_bytes,
             ocr_info,
             set_read_sinhala,
+            ai_status,
+            ai_set_key,
+            ai_clear_key,
+            ai_set_enabled,
             ledger_list,
             ledger_put,
             ledger_delete,

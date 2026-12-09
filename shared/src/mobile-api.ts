@@ -85,6 +85,7 @@ export interface ExtractedSummary {
   subtotalMinor?: number | null;
   discountMinor?: number | null;
   items?: ExtractedItem[];
+  vatMinor?: number | null;
 }
 
 export interface ExtractedItem {

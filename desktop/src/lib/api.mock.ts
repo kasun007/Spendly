@@ -2,7 +2,7 @@ import { format, startOfMonth, subMonths } from "date-fns";
 import type { Api } from "./api";
 import { fromISO, inRange, previousRange, toISO } from "./dates";
 import { sumMinor } from "./money";
-import { buildBudgetMonth, buildReport, categoryStats, vendorStats } from "./analytics";
+import { buildBudgetMonth, buildReport, categoryStats, dueOccurrences, vendorStats } from "./analytics";
 import { LEDGER_FIRST_NUMBER, ledger, mergeSaved, type LedgerKind, type Tombstone } from "./ledger";
 import { inboxOrEmpty, isTauri, mobile, projectKey } from "./mobile";
 import { sampleDataOn } from "./sample-data";
@@ -14,6 +14,7 @@ import type {
   AppSettings,
   Budget,
   Category,
+  RecurringRule,
   Income,
   Expense,
   ExpenseInput,
@@ -61,6 +62,7 @@ let budgets: Budget[] = empty ? [] : seed.budgets;
 let vendors: Vendor[] = empty ? [] : [...VENDORS];
 let categories: Category[] = [...CATEGORIES];
 const deletedIncome = new Map<string, Income>();
+let recurring: RecurringRule[] = [];
 let receipts: ReceiptReview[] = empty ? [] : buildReceipts(now);
 const decided = new Map<string, ReceiptReview>();
 let nextNumber = 1001 + seed.expenses.length;
@@ -76,13 +78,15 @@ const saved = new Set<string>();
 export async function initMockApi(): Promise<void> {
   if (!isTauri()) return;
   try {
-    const [savedExpenses, savedIncome, savedCategories, savedVendors, savedBudgets] = await Promise.all([
+    const [savedExpenses, savedIncome, savedCategories, savedVendors, savedBudgets, savedRecurring] = await Promise.all([
       ledger.list<Expense>("expense"),
       ledger.list<Income | Tombstone>("income"),
       ledger.list<Category | Tombstone>("category"),
       ledger.list<Vendor | Tombstone>("vendor"),
       ledger.list<Budget | Tombstone>("budget"),
+      ledger.list<RecurringRule | Tombstone>("recurring"),
     ]);
+    recurring = mergeSaved([], savedRecurring);
     savedExpenses.forEach((e) => saved.add(e.id));
     expenses = [...expenses.filter((e) => !saved.has(e.id)), ...savedExpenses];
     income = mergeSaved(income, savedIncome);
@@ -91,9 +95,45 @@ export async function initMockApi(): Promise<void> {
     budgets = mergeSaved(budgets, savedBudgets);
     // Every expense's vendor must exist (e.g. one created by an approval in an earlier session).
     for (const e of expenses) if (!vendors.some((v) => v.id === e.vendorId)) vendors.push({ id: e.vendorId, name: e.vendorName });
+    await runRecurringNow();
   } catch (e) {
     console.error("Couldn't load saved data", e);
   }
+}
+
+/** Create a draft for every due occurrence of every active rule and move each rule forward. */
+async function runRecurringNow(): Promise<number> {
+  const today = toISO(now);
+  let created = 0;
+  for (const rule of recurring.filter((r) => r.active)) {
+    const { due, next } = dueOccurrences(rule.nextDate, rule.frequency, today);
+    if (!due.length) continue;
+    for (const date of due) {
+      const vendor = vendorFor(rule.vendorName);
+      const draft: Expense = {
+        ...(await newIdentity()),
+        date,
+        vendorId: vendor.id,
+        vendorName: vendor.name,
+        description: rule.description || `${rule.frequency === "weekly" ? "Weekly" : "Monthly"} payment`,
+        categoryId: rule.categoryId,
+        paymentMethod: rule.paymentMethod,
+        status: "draft",
+        amountMinor: rule.amountMinor,
+        currency: rule.currency,
+        note: "Created by a recurring expense. Check the amount, then save.",
+        recurring: true,
+        needsReview: true,
+      };
+      await persist([draft]);
+      expenses = [...expenses, draft];
+      created += 1;
+    }
+    const updated = { ...rule, nextDate: next };
+    await saveRecords("recurring", [updated]);
+    recurring = recurring.map((r) => (r.id === rule.id ? updated : r));
+  }
+  return created;
 }
 
 /** Write records of any kind through to the durable ledger (desktop app only). */
@@ -161,6 +201,14 @@ function vendorFor(name: string): Vendor {
   return created;
 }
 
+/** Remember the category last used with a vendor, so it's suggested next time (FR-29). */
+function learnCategory(vendor: Vendor, categoryId: string, status: Expense["status"]) {
+  if (status === "draft" || !categoryId || vendor.defaultCategoryId === categoryId) return;
+  const updated = { ...vendor, defaultCategoryId: categoryId };
+  vendors = vendors.map((v) => (v.id === vendor.id ? updated : v));
+  void saveRecords("vendor", [updated]).catch(() => {});
+}
+
 function matchesView(e: Expense, view: ExpenseView): boolean {
   switch (view) {
     case "all":
@@ -194,6 +242,7 @@ async function receiptToExpense(id: string, data: ReceiptApproval, status: Expen
 
 async function expenseFromReceipt(id: string, data: ReceiptApproval, status: Expense["status"]): Promise<Expense> {
   const vendor = vendorFor(data.vendor);
+  learnCategory(vendor, data.categoryId, status);
   const expense: Expense = {
     ...(await newIdentity()),
     date: data.date,
@@ -422,6 +471,31 @@ export const mockApi: Api = {
     return delay(undefined, 0);
   },
 
+  /* ---------- Recurring ---------- */
+
+  async listRecurring() {
+    return delay([...recurring].sort((a, b) => a.nextDate.localeCompare(b.nextDate)), 60);
+  },
+
+  async saveRecurring(input) {
+    if (!input.vendorName.trim()) throw { code: "VALIDATION", message: "Enter who you pay." } satisfies ApiError;
+    if (!Number.isInteger(input.amountMinor) || input.amountMinor <= 0) throw { code: "VALIDATION", message: "Enter an amount greater than 0." } satisfies ApiError;
+    const rule: RecurringRule = { ...input, vendorName: input.vendorName.trim(), id: input.id ?? `rec-${crypto.randomUUID()}` };
+    await saveRecords("recurring", [rule]);
+    recurring = recurring.some((r) => r.id === rule.id) ? recurring.map((r) => (r.id === rule.id ? rule : r)) : [...recurring, rule];
+    return delay(rule, 0);
+  },
+
+  async deleteRecurring(id) {
+    await saveRecords("recurring", tombstones([id]));
+    recurring = recurring.filter((r) => r.id !== id);
+    return delay(undefined, 0);
+  },
+
+  async runRecurring() {
+    return delay(await runRecurringNow(), 0);
+  },
+
   /* ---------- Reports ---------- */
 
   async report(range) {
@@ -534,6 +608,7 @@ export const mockApi: Api = {
 
   async createExpense(input: ExpenseInput) {
     const vendor = vendorFor(input.vendorName);
+    learnCategory(vendor, input.categoryId, input.status);
     const expense: Expense = {
       ...input,
       ...(await newIdentity()),

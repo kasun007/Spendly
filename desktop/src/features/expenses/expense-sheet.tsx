@@ -1,7 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { format, isValid, parse } from "date-fns";
-import { useEffect } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { nextOccurrence } from "@/lib/analytics";
+import { api } from "@/lib/api";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { useUi } from "@/app/ui-state";
 import { CategoryDot, ShortcutHint } from "@/components/common";
@@ -50,12 +54,26 @@ export function ExpenseSheet() {
   const { data: categories = [] } = useCategories();
   const { data: vendors = [] } = useVendors();
   const save = useSaveExpense();
+  const qc = useQueryClient();
+  const [repeat, setRepeat] = useState<"never" | "weekly" | "monthly">("never");
+  useEffect(() => {
+    if (expenseSheet.open) setRepeat("never");
+  }, [expenseSheet.open]);
   const { data: settings } = useSettings();
   const discard = useDeleteExpenses();
   const fromPhone = !!editing && isMobileQuickId(editing.id) && editing.status === "draft";
 
   const form = useForm<FormValues>({ resolver: zodResolver(schema), mode: "onTouched" });
-  const { register, handleSubmit, control, reset, formState } = form;
+  const { register, handleSubmit, control, reset, formState, setValue, getFieldState } = form;
+
+  // Typing a known vendor suggests the category last used with it (until you pick one yourself).
+  const vendorValue = useWatch({ control, name: "vendor" });
+  useEffect(() => {
+    if (editing) return;
+    const match = vendors.find((v) => v.name.toLowerCase() === (vendorValue ?? "").trim().toLowerCase());
+    const cat = match?.defaultCategoryId;
+    if (cat && !getFieldState("categoryId").isDirty && categories.some((c) => c.id === cat && !c.archived)) setValue("categoryId", cat);
+  }, [vendorValue, vendors, categories, editing, getFieldState, setValue]);
 
   useEffect(() => {
     if (!expenseSheet.open) return;
@@ -87,6 +105,20 @@ export function ExpenseSheet() {
   const onSubmit = handleSubmit(async (v) => {
     localStorage.setItem(LAST_CATEGORY, v.categoryId);
     const status: ExpenseStatus = editing?.status === "draft" && v.status === "paid" ? "paid" : v.status;
+    const date = toISO(parse(v.date, "dd/MM/yyyy", new Date()));
+    if (!editing && repeat !== "never") {
+      await api.saveRecurring({
+        vendorName: v.vendor,
+        description: v.description,
+        categoryId: v.categoryId,
+        paymentMethod: v.paymentMethod,
+        amountMinor: parseMoney(v.amount)!,
+        currency: settings?.currency ?? "LKR",
+        frequency: repeat,
+        nextDate: nextOccurrence(date, repeat),
+        active: true,
+      });
+    }
     await save.mutateAsync({
       id: editing?.id,
       input: {
@@ -101,9 +133,16 @@ export function ExpenseSheet() {
         currency: editing?.currency ?? settings?.currency ?? "LKR",
         note: v.note || undefined,
         receiptId: editing?.receiptId,
-        recurring: editing?.recurring,
+        recurring: editing?.recurring ?? repeat !== "never",
       },
     });
+    if (!editing && repeat !== "never") {
+      // Anything already due (an older start date) becomes a draft straight away.
+      const created = await api.runRecurring();
+      await qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "settings" });
+      if (created) toast(`${created} earlier occurrence${created === 1 ? "" : "s"} added to Drafts`);
+      toast(`Repeats ${repeat}`, { description: `A draft is created on ${formatDate(nextOccurrence(date, repeat))} and every ${repeat === "weekly" ? "week" : "month"} after.` });
+    }
     closeExpenseSheet();
   });
 
@@ -231,6 +270,21 @@ export function ExpenseSheet() {
               />
             </Field>
           </div>
+
+          {!editing && (
+            <Field label="Repeat" htmlFor="repeat">
+              <Select value={repeat} onValueChange={(v) => setRepeat(v as typeof repeat)}>
+                <SelectTrigger id="repeat" className="h-[34px] w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="never">Doesn't repeat</SelectItem>
+                  <SelectItem value="weekly">Every week</SelectItem>
+                  <SelectItem value="monthly">Every month</SelectItem>
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
 
           <Field label="Description" htmlFor="description">
             <Input id="description" className="h-[34px]" {...register("description")} />

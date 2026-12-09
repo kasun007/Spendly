@@ -9,6 +9,7 @@ import type {
   IncomeInput,
   IncomeListResult,
   IncomeQuery,
+  RecurringRule,
   ReportData,
   VendorStat,
   DashboardSummary,
@@ -60,6 +61,12 @@ export interface Api {
   deleteBudget(id: string): Promise<void>;
 
   report(range: DateRange): Promise<ReportData>;
+
+  listRecurring(): Promise<RecurringRule[]>;
+  saveRecurring(rule: Omit<RecurringRule, "id"> & { id?: string }): Promise<RecurringRule>;
+  deleteRecurring(id: string): Promise<void>;
+  /** Create drafts for anything due; returns how many were created. Runs at start-up too. */
+  runRecurring(): Promise<number>;
 
   dashboardSummary(range: DateRange): Promise<DashboardSummary>;
 

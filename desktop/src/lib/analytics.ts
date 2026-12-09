@@ -284,3 +284,30 @@ export function buildReport(
 
 /** Number of days in an inclusive ISO range. */
 export const daysInRange = (from: ISODate, to: ISODate) => differenceInCalendarDays(parseISO(to), parseISO(from)) + 1;
+
+/* ---------- Recurring ---------- */
+
+/** The date one period after `iso`. Monthly keeps the day, clamped to short months (31 Jan → 28 Feb). */
+export function nextOccurrence(iso: ISODate, frequency: "weekly" | "monthly", anchorDay?: number): ISODate {
+  const d = parseISO(iso);
+  if (frequency === "weekly") return format(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7), "yyyy-MM-dd");
+  const day = anchorDay ?? d.getDate();
+  const first = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+  const last = getDaysInMonth(first);
+  return format(new Date(first.getFullYear(), first.getMonth(), Math.min(day, last)), "yyyy-MM-dd");
+}
+
+/**
+ * Dates due on or before `today`, starting at `nextDate`, and the following next date. Capped so a
+ * rule left alone for years doesn't flood the drafts.
+ */
+export function dueOccurrences(nextDate: ISODate, frequency: "weekly" | "monthly", today: ISODate, max = 12): { due: ISODate[]; next: ISODate } {
+  const anchor = Number(nextDate.slice(8, 10));
+  const due: ISODate[] = [];
+  let d = nextDate;
+  while (d <= today) {
+    due.push(d);
+    d = nextOccurrence(d, frequency, anchor);
+  }
+  return { due: due.slice(-max), next: d };
+}

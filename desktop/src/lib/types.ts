@@ -118,6 +118,25 @@ export interface DashboardSummary {
   receiptsWaiting: number;
 }
 
+/* ---------- Recurring expenses ---------- */
+
+export type Frequency = "weekly" | "monthly";
+
+/** Creates a draft expense each time it falls due (FR-07). */
+export interface RecurringRule {
+  id: string;
+  vendorName: string;
+  description: string;
+  categoryId: string;
+  paymentMethod: PaymentMethod;
+  amountMinor: Minor;
+  currency: CurrencyCode;
+  frequency: Frequency;
+  /** Next date a draft will be created. */
+  nextDate: ISODate;
+  active: boolean;
+}
+
 /* ---------- Income ---------- */
 
 export interface IncomeQuery {

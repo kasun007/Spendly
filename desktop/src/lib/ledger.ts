@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
  * Durable storage for what the user creates or changes on this desktop (Tauri commands in
  * src-tauri/src/ledger.rs). Interim until the M2 SQLite ledger; desktop app only.
  */
-export type LedgerKind = "expense" | "income" | "category" | "vendor" | "budget";
+export type LedgerKind = "expense" | "income" | "category" | "vendor" | "budget" | "recurring";
 
 export const ledger = {
   list: <T,>(kind: LedgerKind) => invoke<T[]>("ledger_list", { kind }),

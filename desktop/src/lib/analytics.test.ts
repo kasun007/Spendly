@@ -6,7 +6,9 @@ import {
   categoryStats,
   duplicateVendorGroups,
   looksLikeSameVendor,
+  dueOccurrences,
   monthsBetween,
+  nextOccurrence,
   projectMonth,
   normalizeVendorName,
   suggestLimit,
@@ -184,5 +186,21 @@ describe("saved records over demo data", () => {
   it("overrides, deletes and appends by id", () => {
     const seed = [{ id: "a", v: 1 }, { id: "b", v: 1 }, { id: "c", v: 1 }];
     expect(mergeSaved(seed, [{ id: "b", v: 2 }, { id: "c", deleted: true }, { id: "d", v: 9 }])).toEqual([{ id: "a", v: 1 }, { id: "b", v: 2 }, { id: "d", v: 9 }]);
+  });
+});
+
+describe("recurring", () => {
+  it("steps weekly and monthly, keeping the day of the month", () => {
+    expect(nextOccurrence("2026-12-08", "weekly")).toBe("2026-12-15");
+    expect(nextOccurrence("2026-01-31", "monthly")).toBe("2026-02-28");
+    expect(nextOccurrence("2026-02-28", "monthly", 31)).toBe("2026-03-31");
+    expect(nextOccurrence("2026-12-05", "monthly")).toBe("2027-01-05");
+  });
+
+  it("lists what's due and the next date, catching up after a gap", () => {
+    expect(dueOccurrences("2026-12-10", "monthly", "2026-12-09")).toEqual({ due: [], next: "2026-12-10" });
+    expect(dueOccurrences("2026-10-31", "monthly", "2026-12-31")).toEqual({ due: ["2026-10-31", "2026-11-30", "2026-12-31"], next: "2027-01-31" });
+    expect(dueOccurrences("2026-12-01", "weekly", "2026-12-09").due).toEqual(["2026-12-01", "2026-12-08"]);
+    expect(dueOccurrences("2020-01-01", "weekly", "2026-12-09").due).toHaveLength(12);
   });
 });

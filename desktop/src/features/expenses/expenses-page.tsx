@@ -14,6 +14,7 @@ import { useCategoryMap, useExpenses } from "@/lib/queries";
 import type { Expense, ExpenseFilters, ExpenseView } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { FilterBar, type GroupBy } from "./filter-bar";
+import { RecurringPanel } from "./recurring-panel";
 import { ExpensesTable, TableSkeleton } from "./expenses-table";
 
 const VIEWS: { id: ExpenseView; label: string }[] = [
@@ -119,6 +120,8 @@ export function ExpensesPage() {
           );
         })}
       </div>
+
+      {view === "recurring" && <RecurringPanel />}
 
       <FilterBar ref={searchRef} filters={filters} onChange={(f) => update(view, f)} groupBy={groupBy} onGroupBy={setGroupBy} />
 

@@ -226,12 +226,15 @@ export interface ReportData {
     expenseCount: number;
     previousExpenseMinor: Minor;
     previousIncomeMinor: Minor;
+    vatMinor: Minor;
   };
   monthly: { month: string; expenseMinor: Minor; incomeMinor: Minor }[];
   byCategory: { categoryId: string; totalMinor: Minor; count: number; previousMinor: Minor }[];
   incomeByCategory: { categoryId: string; totalMinor: Minor; count: number }[];
   byVendor: { vendorId: string; name: string; totalMinor: Minor; count: number; lastDate: ISODate }[];
   byPayment: { method: PaymentMethod; totalMinor: Minor; count: number }[];
+  /** VAT paid per calendar quarter in the range ("2026-Q4"), for tax returns. */
+  vatByQuarter: { quarter: string; vatMinor: Minor; grossMinor: Minor; count: number }[];
   /** The expenses and income in range, for CSV export. */
   expenses: Expense[];
   income: Income[];

@@ -183,6 +183,19 @@ export function reportToPdf(r: ReportData, categories: Map<string, Category>, ti
     );
   }
 
+  if (r.totals.vatMinor > 0) {
+    heading("VAT paid by quarter");
+    table(
+      [
+        { label: "Quarter", width: 0 },
+        { label: "Expenses", width: 60 },
+        { label: "Incl. VAT", width: 110 },
+        { label: "VAT", width: 100 },
+      ],
+      r.vatByQuarter.map((q) => [q.quarter.replace("-", " "), String(q.count), money(q.grossMinor), money(q.vatMinor)]),
+    );
+  }
+
   // Page numbers
   const pages = doc.getNumberOfPages();
   for (let i = 1; i <= pages; i++) {

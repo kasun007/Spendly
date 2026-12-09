@@ -254,6 +254,14 @@ export function buildReport(
     .map(([method, g]) => ({ method: method as PaymentMethod, ...g }))
     .sort((a, b) => b.totalMinor - a.totalMinor);
 
+  const quarterOf = (d: ISODate) => `${d.slice(0, 4)}-Q${Math.floor((Number(d.slice(5, 7)) - 1) / 3) + 1}`;
+  const quarters = [...new Set(monthsBetween(range.from, range.to).map((m) => quarterOf(`${m}-01`)))];
+  const withVat = expenses.filter((e) => (e.vatMinor ?? 0) > 0);
+  const vatByQuarter = quarters.map((quarter) => {
+    const rows = withVat.filter((e) => quarterOf(e.date) === quarter);
+    return { quarter, vatMinor: sumMinor(rows.map((e) => e.vatMinor ?? 0)), grossMinor: sumMinor(rows.map((e) => e.amountMinor)), count: rows.length };
+  });
+
   const expByMonth = group(expenses, (e) => monthOf(e.date), (e) => e.amountMinor);
   const incByMonth = group(income, (i) => monthOf(i.date), (i) => i.amountMinor);
   const monthly = monthsBetween(range.from, range.to).map((month) => ({
@@ -271,12 +279,14 @@ export function buildReport(
       expenseCount: expenses.length,
       previousExpenseMinor: sumMinor(prevExpenses.map((e) => e.amountMinor)),
       previousIncomeMinor: sumMinor(allIncome.filter((i) => inP(i.date)).map((i) => i.amountMinor)),
+      vatMinor: sumMinor(withVat.map((e) => e.vatMinor ?? 0)),
     },
     monthly,
     byCategory,
     incomeByCategory,
     byVendor,
     byPayment,
+    vatByQuarter,
     expenses,
     income,
   };

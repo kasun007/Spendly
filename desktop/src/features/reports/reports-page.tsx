@@ -102,6 +102,7 @@ export function ReportsPage() {
               emptyText="No income in this period."
             />
           </div>
+          <VatPanel report={data} />
         </div>
       )}
     </div>
@@ -336,6 +337,44 @@ function CategoryName({ category }: { category?: Category }) {
   );
 }
 
+/* ---------- VAT ---------- */
+
+function VatPanel({ report: r }: { report: ReportData }) {
+  const any = r.totals.vatMinor > 0;
+  return (
+    <Panel title="VAT paid by quarter" action={any ? <span className="text-xs text-muted-foreground num">Total {formatMoney(r.totals.vatMinor)}</span> : undefined}>
+      {!any ? (
+        <p className="py-4 text-center text-[13px] text-muted-foreground">No VAT recorded in this period. Add the VAT amount when you review a receipt or save an expense.</p>
+      ) : (
+        <table className="w-full text-[13px]">
+          <thead className="text-left text-xs text-muted-foreground">
+            <tr className="border-b">
+              <th scope="col" className="py-2 font-medium">Quarter</th>
+              <th scope="col" className="py-2 text-right font-medium">Expenses with VAT</th>
+              <th scope="col" className="py-2 text-right font-medium">Amount incl. VAT</th>
+              <th scope="col" className="py-2 text-right font-medium">Before VAT</th>
+              <th scope="col" className="py-2 text-right font-medium">VAT</th>
+            </tr>
+          </thead>
+          <tbody>
+            {r.vatByQuarter.map((q) => (
+              <tr key={q.quarter} className="border-b last:border-b-0">
+                <th scope="row" className="py-2 font-normal">
+                  {q.quarter.replace("-", " ")}
+                </th>
+                <td className="py-2 text-right num">{q.count}</td>
+                <td className="py-2 text-right num">{formatMoney(q.grossMinor)}</td>
+                <td className="py-2 text-right text-muted-foreground num">{formatMoney(q.grossMinor - q.vatMinor)}</td>
+                <td className="py-2 text-right font-medium num">{formatMoney(q.vatMinor)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Panel>
+  );
+}
+
 /* ---------- Export ---------- */
 
 function ExportMenu({ report: r, categories, title }: { report: ReportData; categories: Map<string, Category>; title: string }) {
@@ -377,6 +416,19 @@ function ExportMenu({ report: r, categories, title }: { report: ReportData; cate
           ),
           `${r.monthly.length} months`,
         ),
+      vat: () =>
+        csv(
+          "vat-by-quarter",
+          tableToCsv(
+            ["Quarter", "Expenses with VAT", "Amount incl. VAT", "Before VAT", "VAT"],
+            r.vatByQuarter.map((q) => [q.quarter, q.count, toInputString(q.grossMinor), toInputString(q.grossMinor - q.vatMinor), toInputString(q.vatMinor)]),
+          ),
+          `VAT ${formatMoney(r.totals.vatMinor)}`,
+        ),
+      vatExpenses: () => {
+        const rows = r.expenses.filter((e) => (e.vatMinor ?? 0) > 0);
+        csv("expenses-with-vat", expensesToCsv(rows, categories), `${rows.length} expenses with VAT`);
+      },
       pdf: async () => {
         const { reportToPdf } = await import("@/lib/report-pdf");
         await saveFile(`spendly-report-${stamp}.pdf`, reportToPdf(r, categories, title), "application/pdf", "PDF summary");
@@ -421,6 +473,16 @@ function ExportMenu({ report: r, categories, title }: { report: ReportData; cate
         <DropdownMenuItem onSelect={exports.months} disabled={r.monthly.length < 2}>
           <Sheet className="size-4" aria-hidden />
           Summary by month
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">For your accountant</DropdownMenuLabel>
+        <DropdownMenuItem onSelect={exports.vat} disabled={!r.totals.vatMinor}>
+          <Sheet className="size-4" aria-hidden />
+          VAT by quarter
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={exports.vatExpenses} disabled={!r.totals.vatMinor}>
+          <Sheet className="size-4" aria-hidden />
+          Expenses with VAT
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

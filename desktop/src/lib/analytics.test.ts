@@ -169,7 +169,8 @@ describe("reports", () => {
       expenses,
       income,
     );
-    expect(r.totals).toEqual({ expenseMinor: 4500, incomeMinor: 9000, expenseCount: 3, previousExpenseMinor: 700, previousIncomeMinor: 0 });
+    expect(r.totals).toEqual({ expenseMinor: 4500, incomeMinor: 9000, expenseCount: 3, previousExpenseMinor: 700, previousIncomeMinor: 0, vatMinor: 0 });
+    expect(r.vatByQuarter).toEqual([{ quarter: "2026-Q4", vatMinor: 0, grossMinor: 0, count: 0 }]);
     expect(r.monthly).toEqual([
       { month: "2026-11", expenseMinor: 1000, incomeMinor: 0 },
       { month: "2026-12", expenseMinor: 3500, incomeMinor: 9000 },
@@ -202,5 +203,28 @@ describe("recurring", () => {
     expect(dueOccurrences("2026-10-31", "monthly", "2026-12-31")).toEqual({ due: ["2026-10-31", "2026-11-30", "2026-12-31"], next: "2027-01-31" });
     expect(dueOccurrences("2026-12-01", "weekly", "2026-12-09").due).toEqual(["2026-12-01", "2026-12-08"]);
     expect(dueOccurrences("2020-01-01", "weekly", "2026-12-09").due).toHaveLength(12);
+  });
+});
+
+describe("VAT by quarter", () => {
+  it("sums VAT per calendar quarter in the range", () => {
+    const r = buildReport(
+      { preset: "year", from: "2026-01-01", to: "2026-12-31" },
+      { from: "2025-01-01", to: "2025-12-31", label: "vs 2025" },
+      [
+        exp({ date: "2026-02-10", amountMinor: 11_800, vatMinor: 1_800 }),
+        exp({ date: "2026-03-31", amountMinor: 5_900, vatMinor: 900 }),
+        exp({ date: "2026-11-01", amountMinor: 1_180, vatMinor: 180 }),
+        exp({ date: "2026-11-02", amountMinor: 5_000 }),
+      ],
+      [],
+    );
+    expect(r.totals.vatMinor).toBe(2_880);
+    expect(r.vatByQuarter).toEqual([
+      { quarter: "2026-Q1", vatMinor: 2_700, grossMinor: 17_700, count: 2 },
+      { quarter: "2026-Q2", vatMinor: 0, grossMinor: 0, count: 0 },
+      { quarter: "2026-Q3", vatMinor: 0, grossMinor: 0, count: 0 },
+      { quarter: "2026-Q4", vatMinor: 180, grossMinor: 1_180, count: 1 },
+    ]);
   });
 });

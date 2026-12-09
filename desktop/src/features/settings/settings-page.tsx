@@ -20,7 +20,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useTheme } from "@/hooks/use-theme";
 import { api } from "@/lib/api";
-import { type BackupFile, createBackup, describeBackup, parseBackup, restoreBackup } from "@/lib/backup";
+import { autoBackups, type BackupFile, createBackup, describeBackup, parseBackup, restoreBackup } from "@/lib/backup";
 import { formatDate } from "@/lib/dates";
 import { isTauri, mobile } from "@/lib/mobile";
 import { useSaveSettings } from "@/lib/mutations";
@@ -280,6 +280,7 @@ function OcrStatus({ desktop }: { desktop: boolean }) {
 function DataSection() {
   const { data: settings } = useSettings();
   const { data: folder } = useQuery({ queryKey: ["data-folder"], queryFn: () => invoke<string>("data_folder"), staleTime: Infinity });
+  const { data: auto } = useQuery({ queryKey: ["auto-backups"], queryFn: autoBackups });
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<BackupFile | null>(null);
   const [busy, setBusy] = useState(false);
@@ -339,6 +340,22 @@ function DataSection() {
               Show in folder
             </Button>
           </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-[200px_1fr] items-start gap-4">
+        <span className="pt-1 text-[13px]">Automatic backups</span>
+        <div className="flex flex-col gap-1.5">
+          <p className="text-[13px]">
+            {auto?.latest ? `Daily · last one ${formatDate(auto.latest)} · ${auto.count} kept` : "Daily, the first time Spendly opens each day"}
+          </p>
+          <div>
+            <Button variant="outline" size="sm" className="h-7" disabled={!auto} onClick={() => void invoke("reveal_export", { path: auto!.folder })}>
+              <FolderOpen className="size-3.5" aria-hidden />
+              Show backups
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">The last 7 days are kept. Restore one with "Restore from backup…" below.</p>
         </div>
       </div>
 

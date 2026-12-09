@@ -157,6 +157,36 @@ fn ledger_restore(l: LedgerState<'_>, snapshot: LedgerSnapshot) -> Result<usize,
     l.restore(&snapshot.records, snapshot.next_number)
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AutoBackups {
+    folder: String,
+    /// Newest backup's date (YYYY-MM-DD), if any.
+    latest: Option<String>,
+    count: usize,
+}
+
+fn backups_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    app.path().app_data_dir().map(|d| d.join("backups")).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn auto_backups(app: tauri::AppHandle) -> Result<AutoBackups, String> {
+    let dir = backups_dir(&app)?;
+    let names = exports::list_backups(&dir).map_err(|e| e.to_string())?;
+    let latest = names.last().map(|n| n.trim_start_matches("spendly-backup-").trim_end_matches(".json").to_string());
+    Ok(AutoBackups { folder: dir.to_string_lossy().into_owned(), latest, count: names.len() })
+}
+
+/// Save today's automatic backup (the UI builds the JSON, including settings) and keep 7 (NFR-09).
+#[tauri::command]
+fn save_auto_backup(app: tauri::AppHandle, today: String, json: String) -> Result<String, String> {
+    if !today.chars().all(|c| c.is_ascii_digit() || c == '-') || today.len() != 10 {
+        return Err("Invalid date.".into());
+    }
+    exports::write_daily_backup(&backups_dir(&app)?, &today, &json, 7).map(|p| p.to_string_lossy().into_owned()).map_err(|e| e.to_string())
+}
+
 /// Where Spendly keeps its data on this computer.
 #[tauri::command]
 fn data_folder(app: tauri::AppHandle) -> Result<String, String> {
@@ -252,6 +282,8 @@ pub fn run() {
             ledger_snapshot,
             ledger_restore,
             data_folder,
+            auto_backups,
+            save_auto_backup,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Spendly");

@@ -75,3 +75,19 @@ export function describeBackup(b: BackupFile): string {
   }).filter(Boolean);
   return parts.length ? parts.join(", ") : "no saved records";
 }
+
+export interface AutoBackups {
+  folder: string;
+  latest: string | null;
+  count: number;
+}
+
+export const autoBackups = () => invoke<AutoBackups>("auto_backups");
+
+/** Once a day (at start-up): save a backup into the data folder; the last 7 are kept. */
+export async function runDailyBackup(settings: AppSettings, today: string): Promise<void> {
+  const info = await autoBackups();
+  if (info.latest === today) return;
+  const b = await createBackup(settings);
+  await invoke("save_auto_backup", { today, json: JSON.stringify(b) });
+}

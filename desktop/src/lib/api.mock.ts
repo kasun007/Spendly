@@ -96,6 +96,8 @@ export async function initMockApi(): Promise<void> {
     // Every expense's vendor must exist (e.g. one created by an approval in an earlier session).
     for (const e of expenses) if (!vendors.some((v) => v.id === e.vendorId)) vendors.push({ id: e.vendorId, name: e.vendorName });
     await runRecurringNow();
+    // Daily automatic backup; never block start-up on it.
+    void import("./backup").then(({ runDailyBackup }) => runDailyBackup(loadSettings(), toISO(now))).catch((e) => console.error("Automatic backup failed", e));
   } catch (e) {
     console.error("Couldn't load saved data", e);
   }

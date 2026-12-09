@@ -5,6 +5,7 @@ import type {
   Category,
   PairingPayload,
   QuickExpense,
+  QuickIncome,
   ReceiptSummary,
   StatusResponse,
   Vendor,
@@ -12,6 +13,8 @@ import type {
 } from "../../../shared/src/mobile-api";
 import sharedCategories from "../../../shared/data/categories.json";
 import { DesktopClient, pair, probeHosts } from "./client";
+import { formatMoney } from "./core";
+import { notifyDecision } from "./notifications";
 import { storage, type SavedConnection } from "./storage";
 
 /**
@@ -29,6 +32,7 @@ interface ConnectionCtx {
   lastError: string | null;
   receipts: Record<string, ReceiptSummary>;
   quick: Record<string, QuickExpense>;
+  income: Record<string, QuickIncome>;
   /** Active expense categories, for pickers. */
   categories: Category[];
   /** Every category including archived and income ones, for showing names. */
@@ -43,6 +47,7 @@ interface ConnectionCtx {
   onOnline: (fn: () => void) => () => void;
   rememberReceipt: (r: ReceiptSummary) => void;
   rememberQuick: (q: QuickExpense) => void;
+  rememberIncome: (i: QuickIncome) => void;
 }
 
 const Ctx = createContext<ConnectionCtx | null>(null);
@@ -57,6 +62,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   const [lastError, setLastError] = useState<string | null>(null);
   const [receipts, setReceipts] = useState<Record<string, ReceiptSummary>>({});
   const [quick, setQuick] = useState<Record<string, QuickExpense>>({});
+  const [income, setIncome] = useState<Record<string, QuickIncome>>({});
   const [categories, setCategories] = useState<Category[]>(FALLBACK_CATEGORIES);
   const [allCategories, setAllCategories] = useState<Category[]>(sharedCategories as Category[]);
   const [vendors, setVendors] = useState<Vendor[]>([]);
@@ -75,6 +81,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
 
   const rememberReceipt = useCallback((r: ReceiptSummary) => setReceipts((m) => ({ ...m, [r.id]: r })), []);
   const rememberQuick = useCallback((q: QuickExpense) => setQuick((m) => ({ ...m, [q.id]: q })), []);
+  const rememberIncome = useCallback((i: QuickIncome) => setIncome((m) => ({ ...m, [i.id]: i })), []);
 
   /* ---------- Load saved pairing ---------- */
   useEffect(() => {
@@ -105,7 +112,15 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     if (!client) return;
-    const [r, q, s, cats, vens] = await Promise.all([client.receipts(), client.quickList(), client.status(), client.categories(), client.vendors()]);
+    const [r, q, s, cats, vens, inc] = await Promise.all([
+      client.receipts(),
+      client.quickList(),
+      client.status(),
+      client.categories(),
+      client.vendors(),
+      client.incomeList(),
+    ]);
+    if (inc.body) setIncome(Object.fromEntries(inc.body.map((x) => [x.id, x])));
     if (r.body) setReceipts(Object.fromEntries(r.body.map((x) => [x.id, x])));
     if (q.body) setQuick(Object.fromEntries(q.body.map((x) => [x.id, x])));
     if (s.body) setStatus(s.body);
@@ -172,10 +187,17 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
           onlineListeners.current.forEach((fn) => fn());
           break;
         case "receipt.status":
+          if ((msg.receipt.stage === "approved" || msg.receipt.stage === "rejected") && !msg.receipt.attachedTo)
+            void notifyDecision(msg.receipt.stage === "approved", msg.receipt.extracted?.vendor ?? "Your receipt", msg.receipt.expenseNumber);
           rememberReceipt(msg.receipt);
           break;
         case "quick.status":
+          if (msg.expense.status !== "draft") void notifyDecision(msg.expense.status === "accepted", `${msg.expense.vendor} · ${formatMoney(msg.expense.amountMinor, msg.expense.currency)}`, msg.expense.expenseNumber);
           rememberQuick(msg.expense);
+          break;
+        case "income.status":
+          if (msg.income.status !== "draft") void notifyDecision(msg.income.status === "accepted", `Income from ${msg.income.source} · ${formatMoney(msg.income.amountMinor, msg.income.currency)}`, null);
+          rememberIncome(msg.income);
           break;
         case "reference.changed":
           void refresh();
@@ -262,6 +284,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
     lastError,
     receipts,
     quick,
+    income,
     categories,
     allCategories,
     vendors,
@@ -279,6 +302,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
     },
     rememberReceipt,
     rememberQuick,
+    rememberIncome,
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

@@ -2,6 +2,7 @@ import * as Crypto from "expo-crypto";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { needsPush, projectExpenseStatus, projectTotals, type LocalProject, type ProjectExpense, type ProjectExpenseStatus, type ProjectTotals } from "./core";
 import { useConnection } from "./connection";
+import { deleteLocal } from "./photos";
 import { useQueue } from "./queue";
 import { storage } from "./storage";
 
@@ -22,8 +23,11 @@ interface ProjectsCtx {
   /** Removes the project from this phone. Anything already on the desktop stays there. */
   remove: (clientId: string) => void;
   addExpense: (projectId: string, e: Omit<ProjectExpense, "clientId" | "projectId" | "createdAt" | "pushed">) => void;
-  /** Only expenses that haven't been pushed can be removed. */
+  /** Only expenses that haven't been pushed can be changed or removed. */
+  updateExpense: (clientId: string, fields: Partial<Omit<ProjectExpense, "clientId" | "projectId" | "createdAt" | "pushed">>) => void;
   removeExpense: (clientId: string) => void;
+  /** Every project expense, for looking one up by clientId. */
+  allExpenses: ProjectExpense[];
   /** Queue the project and its unsent expenses for the desktop. Returns how many expenses were queued. */
   push: (clientId: string) => number;
 }
@@ -74,8 +78,10 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
           ...ref.current,
           projects: ref.current.projects.map((p) => (p.clientId === clientId ? { ...p, ...input, updatedAt: new Date().toISOString() } : p)),
         }),
-      remove: (clientId) =>
-        commit({ projects: ref.current.projects.filter((p) => p.clientId !== clientId), expenses: ref.current.expenses.filter((e) => e.projectId !== clientId) }),
+      remove: (clientId) => {
+        ref.current.expenses.filter((e) => e.projectId === clientId && !e.pushed).forEach((e) => deleteLocal(e.photoUri));
+        commit({ projects: ref.current.projects.filter((p) => p.clientId !== clientId), expenses: ref.current.expenses.filter((e) => e.projectId !== clientId) });
+      },
       addExpense: (projectId, e) => {
         const now = new Date().toISOString();
         commit({
@@ -83,7 +89,14 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
           expenses: [...ref.current.expenses, { ...e, clientId: Crypto.randomUUID(), projectId, createdAt: now, pushed: false }],
         });
       },
-      removeExpense: (clientId) => commit({ ...ref.current, expenses: ref.current.expenses.filter((e) => e.clientId !== clientId || e.pushed) }),
+      updateExpense: (clientId, fields) =>
+        commit({ ...ref.current, expenses: ref.current.expenses.map((e) => (e.clientId === clientId && !e.pushed ? { ...e, ...fields } : e)) }),
+      removeExpense: (clientId) => {
+        const gone = ref.current.expenses.find((e) => e.clientId === clientId && !e.pushed);
+        deleteLocal(gone?.photoUri);
+        commit({ ...ref.current, expenses: ref.current.expenses.filter((e) => e.clientId !== clientId || e.pushed) });
+      },
+      allExpenses: data.expenses,
       push: (clientId) => {
         const project = ref.current.projects.find((p) => p.clientId === clientId);
         if (!project) return 0;
@@ -98,7 +111,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
         return queued;
       },
     }),
-    [data.projects, expensesOf, statusOf, commit, enqueueProjectPush],
+    [data.projects, data.expenses, expensesOf, statusOf, commit, enqueueProjectPush],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

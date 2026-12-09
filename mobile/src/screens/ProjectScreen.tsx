@@ -139,17 +139,21 @@ export function ProjectScreen({ navigation, route }: RootScreen<"Project">) {
               onPress={
                 s === "local"
                   ? () =>
-                      Alert.alert(e.vendor, `${formatMoney(e.amountMinor, e.currency)} on ${formatDate(e.date)}`, [
-                        { text: "Close", style: "cancel" },
+                      Alert.alert(e.vendor, `${formatMoney(e.amountMinor, e.currency)} on ${formatDate(e.date)}. Not pushed yet, so you can still change it.`, [
+                        { text: "Cancel", style: "cancel" },
                         { text: "Delete", style: "destructive", onPress: () => removeExpense(e.clientId) },
+                        { text: "Edit", onPress: () => navigation.navigate("QuickExpense", { editId: e.clientId }) },
                       ])
                   : undefined
               }
             >
               <Row style={{ justifyContent: "space-between" }}>
-                <T weight="600" numberOfLines={1} style={{ flex: 1, textDecorationLine: s === "discarded" ? "line-through" : "none" }}>
-                  {e.vendor}
-                </T>
+                <Row style={{ flex: 1 }}>
+                  <T weight="600" numberOfLines={1} style={{ flexShrink: 1, textDecorationLine: s === "discarded" ? "line-through" : "none" }}>
+                    {e.vendor}
+                  </T>
+                  {e.photoUri ? <Feather name="image" size={14} color={c.textMuted} accessibilityLabel="with photo" /> : null}
+                </Row>
                 <T weight="600">{formatMoney(e.amountMinor, e.currency)}</T>
               </Row>
               <Row style={{ justifyContent: "space-between" }}>

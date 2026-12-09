@@ -281,3 +281,35 @@ export function Notice({ tone, children }: { tone: "warning" | "info" | "danger"
     </View>
   );
 }
+
+/** Floating action button, bottom-right, for the screen's main "add" action. */
+export function Fab({ label, onPress, icon = "plus" }: { label: string; onPress: () => void; icon?: IconName }) {
+  const c = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={6}
+      style={({ pressed }) => ({
+        position: "absolute",
+        right: 20,
+        bottom: 20,
+        width: 56,
+        height: 56,
+        borderRadius: 28,
+        backgroundColor: c.brand,
+        alignItems: "center",
+        justifyContent: "center",
+        opacity: pressed ? 0.85 : 1,
+        shadowColor: "#000",
+        shadowOpacity: 0.2,
+        shadowRadius: 6,
+        shadowOffset: { width: 0, height: 3 },
+        elevation: 5,
+      })}
+    >
+      <Feather name={icon} size={24} color={c.brandText} />
+    </Pressable>
+  );
+}

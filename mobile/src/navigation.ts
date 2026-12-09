@@ -18,7 +18,9 @@ export type RootStackParamList = {
   Preview: { uri: string; width: number; height: number };
   ProcessingStatus: { uploadId?: string; receiptId?: string };
   /** With a projectId the expense is added to that project (kept on the phone until pushed). */
-  QuickExpense: { projectId?: string } | undefined;
+  /** projectId: add to that project (kept on the phone until pushed). editId: change a queued expense or an unsent project expense. */
+  QuickExpense: { projectId?: string; editId?: string } | undefined;
+  AddIncome: { editId?: string } | undefined;
   Queue: undefined;
   Project: { clientId: string };
   ProjectForm: { clientId?: string };

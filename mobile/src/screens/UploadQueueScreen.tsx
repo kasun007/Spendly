@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import { Alert, Image, Pressable, View } from "react-native";
 import { Button, Card, EmptyState, Notice, ProgressBar, QueueBadge, Row, Screen, T } from "../components/ui";
-import { formatMoney, timeAgo, type QueueItem } from "../lib/core";
+import { isEditable, formatMoney, timeAgo, type QueueItem } from "../lib/core";
 import { useConnection } from "../lib/connection";
 import { useQueue } from "../lib/queue";
 import { space, useColors } from "../lib/theme";
@@ -55,7 +55,11 @@ export function UploadQueueScreen({ navigation }: RootScreen<"Queue">) {
               key={item.uploadId}
               item={item}
               progress={progress[item.uploadId]}
-              onOpen={() => navigation.navigate("ProcessingStatus", { uploadId: item.uploadId })}
+              onOpen={() => {
+                if (item.kind === "quick" && isEditable(item)) navigation.navigate("QuickExpense", { editId: item.uploadId });
+                else if (item.kind === "income" && isEditable(item)) navigation.navigate("AddIncome", { editId: item.uploadId });
+                else if (item.kind === "receipt") navigation.navigate("ProcessingStatus", { uploadId: item.uploadId });
+              }}
               onRetry={() => retryNow(item.uploadId)}
               onDiscard={() => confirmDiscard(item)}
             />
@@ -85,7 +89,9 @@ function QueueRow({
       ? (item.note ?? "Receipt photo")
       : item.kind === "project"
         ? `Project: ${item.body.name}`
-        : `${item.body.vendor} · ${formatMoney(item.body.amountMinor, item.body.currency)}`;
+        : item.kind === "income"
+          ? `Income from ${item.body.source} · ${formatMoney(item.body.amountMinor, item.body.currency)}`
+          : `${item.body.vendor} · ${formatMoney(item.body.amountMinor, item.body.currency)}`;
   return (
     <Card onPress={onOpen} accessibilityLabel={title}>
       <Row style={{ alignItems: "flex-start", gap: space.md }}>
@@ -93,7 +99,7 @@ function QueueRow({
           <Image source={{ uri: item.fileUri }} style={{ width: 48, height: 64, borderRadius: 6, backgroundColor: c.muted }} accessibilityIgnoresInvertColors />
         ) : (
           <View style={{ width: 48, height: 64, borderRadius: 6, backgroundColor: c.muted, alignItems: "center", justifyContent: "center" }}>
-            <Feather name={item.kind === "quick" ? "edit-3" : item.kind === "project" ? "folder" : "file"} size={20} color={c.textMuted} />
+            <Feather name={item.kind === "quick" ? "edit-3" : item.kind === "project" ? "folder" : item.kind === "income" ? "trending-up" : "file"} size={20} color={c.textMuted} />
           </View>
         )}
         <View style={{ flex: 1, gap: 6 }}>
@@ -103,7 +109,17 @@ function QueueRow({
           <Row>
             <QueueBadge state={item.state} />
             <T size={12} color="textMuted">
-              {item.kind === "quick" ? (item.body.projectId ? "Project expense · " : "Expense · ") : item.kind === "project" ? "Project details · " : ""}
+              {item.kind === "quick"
+                ? item.body.projectId
+                  ? "Project expense · "
+                  : "Expense · "
+                : item.kind === "project"
+                  ? "Project details · "
+                  : item.kind === "income"
+                    ? "Income · "
+                    : item.attachTo
+                      ? "Photo for an expense · "
+                      : ""}
               {timeAgo(item.capturedAt)}
               {item.attempts > 0 ? ` · ${item.attempts} attempt${item.attempts === 1 ? "" : "s"}` : ""}
             </T>

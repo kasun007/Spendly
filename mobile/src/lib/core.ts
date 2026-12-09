@@ -133,6 +133,8 @@ export interface QueuedReceipt {
   nextAttemptAt: number;
   lastError: string | null;
   receiptId: string | null;
+  /** clientId of the expense this photo belongs to; null for a receipt to review. */
+  attachTo?: string | null;
 }
 
 export interface QueuedQuick {
@@ -170,7 +172,22 @@ export interface QueuedProject {
   lastError: string | null;
 }
 
-export type QueueItem = QueuedReceipt | QueuedQuick | QueuedProject;
+/** Income recorded on the phone; becomes a draft on the desktop. */
+export interface QueuedIncome {
+  kind: "income";
+  uploadId: string; // = clientId
+  body: { clientId: string; amountMinor: number; currency: string; date: string; source: string; categoryId: string; note?: string };
+  capturedAt: string;
+  state: QueueState;
+  attempts: number;
+  nextAttemptAt: number;
+  lastError: string | null;
+}
+
+export type QueueItem = QueuedReceipt | QueuedQuick | QueuedProject | QueuedIncome;
+
+/** Only items that haven't started uploading can still be changed or removed. */
+export const isEditable = (i: Pick<QueueItem, "state">) => i.state === "pending_sync" || i.state === "failed";
 
 /** Items the processor should attempt now, oldest first. */
 export function dueItems(items: QueueItem[], now = Date.now()): QueueItem[] {
@@ -217,6 +234,8 @@ export interface ProjectExpense {
   createdAt: string;
   /** Handed to the upload queue by a push. */
   pushed: boolean;
+  /** A receipt photo kept in the app's storage until the project is pushed. */
+  photoUri?: string | null;
 }
 
 /** Where a project expense is on its way to becoming a desktop expense. */

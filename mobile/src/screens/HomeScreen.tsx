@@ -17,6 +17,7 @@ export function HomeScreen({ navigation }: TabScreen<"Home">) {
   const uploading = items.find((i) => i.state === "uploading");
   const failed = items.filter((i) => i.state === "failed").length;
   const recent = Object.values(conn.receipts)
+    .filter((r) => !r.attachedTo)
     .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
     .slice(0, 5);
 
@@ -28,41 +29,22 @@ export function HomeScreen({ navigation }: TabScreen<"Home">) {
         <Notice tone="warning">Your desktop isn’t reachable. Keep capturing; receipts are saved here and sent automatically when it’s back.</Notice>
       )}
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Scan a receipt"
-        onPress={() => navigation.navigate("Camera")}
-        style={({ pressed }) => ({
-          backgroundColor: c.brand,
-          borderRadius: radius.lg,
-          padding: space.xl,
-          gap: space.sm,
-          opacity: pressed ? 0.85 : 1,
-        })}
-      >
-        <Feather name="camera" size={28} color={c.brandText} />
-        <T size={22} weight="600" style={{ color: c.brandText }}>
-          Scan receipt
-        </T>
-        <T size={14} style={{ color: c.brandText, opacity: 0.85 }}>
-          Photograph a bill or receipt. Your desktop reads it for you.
-        </T>
-      </Pressable>
-
-      <MonthCard onPress={() => navigation.navigate("Tabs", { screen: "Spending" })} />
-
-      <Card onPress={() => navigation.navigate("QuickExpense")} accessibilityLabel="Add an expense">
+      {/* The three ways to record something, side by side, then where things stand. */}
+      <Row style={{ gap: space.sm, alignItems: "stretch" }}>
+        <ActionTile icon="camera" label="Scan receipt" hint="Your desktop reads it" primary onPress={() => navigation.navigate("Camera")} />
+        <ActionTile icon="plus-circle" label="Add expense" hint="No receipt? Type it" onPress={() => navigation.navigate("QuickExpense")} />
+      </Row>
+      <Card onPress={() => navigation.navigate("AddIncome")} accessibilityLabel="Add income">
         <Row>
-          <Feather name="plus-circle" size={20} color={c.text} />
-          <View style={{ flex: 1 }}>
-            <T weight="600">Add expense</T>
-            <T size={13} color="textMuted">
-              No receipt? Type it in. It’s sent to your desktop for approval, even if you’re offline now.
-            </T>
-          </View>
+          <Feather name="trending-up" size={18} color={c.text} />
+          <T weight="600" style={{ flex: 1 }}>
+            Add income
+          </T>
           <Feather name="chevron-right" size={18} color={c.textMuted} />
         </Row>
       </Card>
+
+      <MonthCard onPress={() => navigation.navigate("Tabs", { screen: "Spending" })} />
 
       {(pending > 0 || uploading || failed > 0) && (
         <Card onPress={() => navigation.navigate("Queue")} accessibilityLabel="Open upload queue">
@@ -79,7 +61,7 @@ export function HomeScreen({ navigation }: TabScreen<"Home">) {
 
       <View style={{ gap: space.sm }}>
         <T size={13} weight="600" color="textMuted">
-          RECENT UPLOADS
+          RECENT RECEIPTS
         </T>
         {recent.length === 0 ? (
           <Card>
@@ -130,5 +112,41 @@ function MonthCard({ onPress }: { onPress: () => void }) {
         <Feather name="bar-chart-2" size={20} color={c.textMuted} />
       </Row>
     </Card>
+  );
+}
+
+/** A large tappable tile for the main actions on Home. */
+function ActionTile({ icon, label, hint, onPress, primary }: { icon: "camera" | "plus-circle"; label: string; hint: string; onPress: () => void; primary?: boolean }) {
+  const c = useColors();
+  const fg = primary ? c.brandText : c.text;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flex: 1,
+        minHeight: 120,
+        backgroundColor: primary ? c.brand : c.card,
+        borderColor: c.border,
+        borderWidth: primary ? 0 : 1,
+        borderRadius: radius.lg,
+        padding: space.lg,
+        gap: space.sm,
+        justifyContent: "space-between",
+        opacity: pressed ? 0.85 : 1,
+      })}
+    >
+      <Feather name={icon} size={26} color={fg} />
+      <View style={{ gap: 2 }}>
+        <T size={17} weight="600" style={{ color: fg }}>
+          {label}
+        </T>
+        <T size={12} style={{ color: fg, opacity: 0.8 }}>
+          {hint}
+        </T>
+      </View>
+    </Pressable>
   );
 }

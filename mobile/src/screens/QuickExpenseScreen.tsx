@@ -1,43 +1,59 @@
+import * as Haptics from "expo-haptics";
 import { useLayoutEffect, useMemo, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { PAYMENT_METHODS, type PaymentMethod } from "../../../shared/src/mobile-api";
+import { CategoryPicker, DateField, PhotoField } from "../components/form";
 import { Button, Chip, Field, Notice, T } from "../components/ui";
-import { formatDate, formatMoney, parseDate, parseMoney, todayIso } from "../lib/core";
+import { formatAmount, formatMoney, parseMoney, todayIso } from "../lib/core";
 import { useConnection } from "../lib/connection";
+import { persistPhoto } from "../lib/photos";
 import { useProjects } from "../lib/projects";
 import { useQueue } from "../lib/queue";
+import { useBudgets } from "../lib/summary";
 import { space, useColors } from "../lib/theme";
 import type { RootScreen } from "../navigation";
 
-/** Screen 8: record an expense without a receipt. It becomes a draft on the desktop. */
+/**
+ * Add an expense (sent to the desktop for approval), add one to a project (kept on the phone
+ * until the project is pushed), or edit either before it has been sent.
+ */
 export function QuickExpenseScreen({ navigation, route }: RootScreen<"QuickExpense">) {
   const c = useColors();
   const conn = useConnection();
-  const { enqueueQuick } = useQueue();
-  const { projects, addExpense } = useProjects();
-  const project = route.params?.projectId ? projects.find((p) => p.clientId === route.params?.projectId) : undefined;
+  const { items, enqueueQuick, enqueueReceipt, editItem } = useQueue();
+  const { projects, addExpense, updateExpense, allExpenses } = useProjects();
+  const budgets = useBudgets();
+
+  // What are we editing, if anything?
+  const editId = route.params?.editId;
+  const queued = editId ? items.find((i) => i.uploadId === editId && i.kind === "quick") : undefined;
+  const queuedBody = queued?.kind === "quick" ? queued.body : undefined;
+  const projectExpense = editId ? allExpenses.find((e) => e.clientId === editId && !e.pushed) : undefined;
+  const editing = queuedBody ?? projectExpense;
+  const projectId = route.params?.projectId ?? projectExpense?.projectId ?? queuedBody?.projectId ?? undefined;
+  const project = projectId ? projects.find((p) => p.clientId === projectId) : undefined;
 
   useLayoutEffect(() => {
-    if (project) navigation.setOptions({ title: `Add to ${project.name}` });
-  }, [navigation, project]);
-  const [amount, setAmount] = useState("");
-  const [vendor, setVendor] = useState("");
-  const [date, setDate] = useState(formatDate(todayIso()));
-  const [categoryId, setCategoryId] = useState("cat-food");
-  const [payment, setPayment] = useState<PaymentMethod>("Card");
-  const [note, setNote] = useState("");
+    navigation.setOptions({ title: editing ? "Edit expense" : project ? `Add to ${project.name}` : "Add expense" });
+  }, [navigation, project, editing]);
+
+  const [amount, setAmount] = useState(editing ? formatAmount(editing.amountMinor).replace(/,/g, "") : "");
+  const [vendor, setVendor] = useState(editing?.vendor ?? "");
+  const [date, setDate] = useState(editing?.date ?? todayIso());
+  const [categoryId, setCategoryId] = useState(editing?.categoryId ?? conn.categories[0]?.id ?? "cat-food");
+  const [payment, setPayment] = useState<PaymentMethod>(editing?.paymentMethod ?? "Card");
+  const [note, setNote] = useState(editing?.note ?? "");
+  const [photo, setPhoto] = useState<string | null>(projectExpense?.photoUri ?? null);
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const amountMinor = parseMoney(amount);
-  const isoDate = parseDate(date);
   const errors = {
     amount: amountMinor === null || amountMinor <= 0 ? "Enter an amount greater than 0, with up to 2 decimals." : null,
     vendor: vendor.trim() ? null : "Enter who you paid.",
-    date: isoDate ? null : "Use DD/MM/YYYY.",
   };
-  const valid = !errors.amount && !errors.vendor && !errors.date;
+  const valid = !errors.amount && !errors.vendor;
 
   const suggestions = useMemo(() => {
     const q = vendor.trim().toLowerCase();
@@ -45,55 +61,66 @@ export function QuickExpenseScreen({ navigation, route }: RootScreen<"QuickExpen
     return conn.vendors.filter((v) => v.name.toLowerCase().includes(q) && v.name.toLowerCase() !== q).slice(0, 4);
   }, [vendor, conn.vendors]);
 
+  // Favourite categories: how often each was used from this phone.
+  const usage = useMemo(() => {
+    const u: Record<string, number> = {};
+    for (const q of Object.values(conn.quick)) u[q.categoryId] = (u[q.categoryId] ?? 0) + 1;
+    for (const e of allExpenses) u[e.categoryId] = (u[e.categoryId] ?? 0) + 1;
+    return u;
+  }, [conn.quick, allExpenses]);
+
+  const budget = budgets.find((b) => b.categoryId === categoryId);
+  const budgetHint = budget
+    ? budget.spentMinor > budget.limitMinor
+      ? `${budget.name} is over its monthly budget by ${formatMoney(budget.spentMinor - budget.limitMinor)}.`
+      : `${formatMoney(budget.limitMinor - budget.spentMinor)} left of the ${budget.name} budget this month.`
+    : null;
+
   const submit = async () => {
     setTouched(true);
     if (!valid) return;
     setSaving(true);
-    if (project) {
-      // Project expenses stay on this phone until the project is pushed.
-      addExpense(project.clientId, {
-        amountMinor: amountMinor!,
-        currency: "LKR",
-        date: isoDate!,
-        vendor: vendor.trim(),
-        categoryId,
-        paymentMethod: payment,
-        note: note.trim() || undefined,
-      });
-      setSaving(false);
+    const fields = { amountMinor: amountMinor!, currency: "LKR", date, vendor: vendor.trim(), categoryId, paymentMethod: payment, note: note.trim() || undefined };
+    try {
+      if (projectExpense) {
+        let photoUri = projectExpense.photoUri ?? null;
+        if (photo !== photoUri) photoUri = photo ? await persistPhoto(photo) : null;
+        updateExpense(projectExpense.clientId, { ...fields, photoUri });
+      } else if (queuedBody) {
+        if (!editItem(editId!, fields)) Alert.alert("Already sent", "This expense started sending before you saved, so the change wasn't applied.");
+      } else if (project) {
+        // Project expenses stay on this phone until the project is pushed.
+        addExpense(project.clientId, { ...fields, photoUri: photo ? await persistPhoto(photo) : null });
+      } else {
+        const clientId = await enqueueQuick({ ...fields, clientId: undefined });
+        if (photo) await enqueueReceipt({ uri: photo, width: 0, height: 0, note: null, attachTo: clientId });
+        Alert.alert(
+          conn.phase === "online" ? "Sent for approval" : "Saved on this phone",
+          conn.phase === "online"
+            ? `${formatMoney(amountMinor!)} at ${vendor.trim()} is waiting for your approval in Expenses › Drafts on the desktop.`
+            : `${formatMoney(amountMinor!)} at ${vendor.trim()} will be sent to your desktop automatically when it's reachable. Track it in History.`,
+        );
+      }
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       navigation.goBack();
-      return;
+    } finally {
+      setSaving(false);
     }
-    await enqueueQuick({
-      amountMinor: amountMinor!,
-      currency: "LKR",
-      date: isoDate!,
-      vendor: vendor.trim(),
-      categoryId,
-      paymentMethod: payment,
-      note: note.trim() || undefined,
-    });
-    setSaving(false);
-    Alert.alert(
-      conn.phase === "online" ? "Sent for approval" : "Saved on this phone",
-      conn.phase === "online"
-        ? `${formatMoney(amountMinor!)} at ${vendor.trim()} is waiting for your approval in Expenses › Drafts on the desktop.`
-        : `${formatMoney(amountMinor!)} at ${vendor.trim()} will be sent to your desktop automatically when it's reachable. Track it in History.`,
-    );
-    navigation.goBack();
   };
+
+  const notice = editing
+    ? "You can change this until it's sent to your desktop."
+    : project
+      ? `Added to ${project.name} on this phone. Push the project when you're ready to send it to your desktop.`
+      : conn.phase === "online"
+        ? "This goes to your desktop for approval. It appears in your expenses once you approve it there."
+        : "Your desktop isn’t reachable right now. The expense is kept on this phone and sent automatically when it is, then you approve it on the desktop.";
 
   return (
     <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.surface }}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg }} keyboardShouldPersistTaps="handled">
-          <Notice tone="info">
-            {project
-              ? `Added to ${project.name} on this phone. Push the project when you're ready to send it to your desktop.`
-              : conn.phase === "online"
-              ? "This goes to your desktop for approval. It appears in your expenses once you approve it there."
-              : "Your desktop isn’t reachable right now. The expense is kept on this phone and sent automatically when it is, then you approve it on the desktop."}
-          </Notice>
+          <Notice tone="info">{notice}</Notice>
 
           <Field
             label="Amount (LKR)"
@@ -101,9 +128,9 @@ export function QuickExpenseScreen({ navigation, route }: RootScreen<"QuickExpen
             onChangeText={setAmount}
             keyboardType="decimal-pad"
             placeholder="0.00"
-            autoFocus
+            autoFocus={!editing}
             error={touched ? errors.amount : null}
-            style={{ fontSize: 26, fontWeight: "600", textAlign: "right", minHeight: 60 }}
+            style={{ fontSize: 32, fontWeight: "600", textAlign: "right", minHeight: 68 }}
           />
 
           <View style={{ gap: space.sm }}>
@@ -117,7 +144,7 @@ export function QuickExpenseScreen({ navigation, route }: RootScreen<"QuickExpen
                     selected={false}
                     onPress={() => {
                       setVendor(v.name);
-                      if (v.defaultCategoryId) setCategoryId(v.defaultCategoryId);
+                      if (v.defaultCategoryId && conn.categories.some((x) => x.id === v.defaultCategoryId)) setCategoryId(v.defaultCategoryId);
                     }}
                   />
                 ))}
@@ -125,15 +152,13 @@ export function QuickExpenseScreen({ navigation, route }: RootScreen<"QuickExpen
             )}
           </View>
 
-          <View style={{ gap: space.sm }}>
-            <T size={12} color="textMuted">
-              Category
-            </T>
-            <View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
-              {conn.categories.map((cat) => (
-                <Chip key={cat.id} label={cat.name} color={cat.color} selected={categoryId === cat.id} onPress={() => setCategoryId(cat.id)} />
-              ))}
-            </View>
+          <View style={{ gap: space.xs }}>
+            <CategoryPicker categories={conn.categories} value={categoryId} onChange={setCategoryId} usage={usage} />
+            {budgetHint && (
+              <T size={12} color={budget!.status === "over" ? "destructive" : budget!.status === "near" ? "warning" : "textMuted"}>
+                {budgetHint}
+              </T>
+            )}
           </View>
 
           <View style={{ gap: space.sm }}>
@@ -147,12 +172,14 @@ export function QuickExpenseScreen({ navigation, route }: RootScreen<"QuickExpen
             </View>
           </View>
 
-          <Field label="Date" value={date} onChangeText={setDate} placeholder="DD/MM/YYYY" keyboardType="numbers-and-punctuation" error={touched ? errors.date : null} />
+          <DateField value={date} onChange={setDate} />
+          {/* Photos can't be added to an already queued expense (the photo would need its own upload). */}
+          {!queuedBody && <PhotoField uri={photo} onChange={setPhoto} />}
           <Field label="Note (optional)" value={note} onChangeText={setNote} multiline maxLength={500} />
 
           <Button
-            title={project ? "Add to project" : conn.phase === "online" ? "Send for approval" : "Save and send later"}
-            icon={project ? "folder-plus" : "send"}
+            title={editing ? "Save changes" : project ? "Add to project" : conn.phase === "online" ? "Send for approval" : "Save and send later"}
+            icon={editing ? "check" : project ? "folder-plus" : "send"}
             kind="brand"
             loading={saving}
             onPress={() => void submit()}

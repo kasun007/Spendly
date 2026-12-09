@@ -4,11 +4,15 @@ import type {
   Category,
   PairRequest,
   PairResponse,
+  BudgetUse,
   ProjectRequest,
   ProjectResponse,
   QuickExpense,
   QuickExpenseRequest,
   QuickExpenseResponse,
+  QuickIncome,
+  QuickIncomeRequest,
+  QuickIncomeResponse,
   ReceiptSummary,
   StatusResponse,
   SummaryResponse,
@@ -99,6 +103,15 @@ export class DesktopClient {
   categories = () => request<Category[]>(`${this.base}/categories`, { headers: this.auth() });
   vendors = () => request<Vendor[]>(`${this.base}/vendors`, { headers: this.auth() });
   summary = () => request<SummaryResponse>(`${this.base}/summary`, { headers: this.auth() });
+  budgets = () => request<BudgetUse[]>(`${this.base}/budgets`, { headers: this.auth() });
+  incomeList = () => request<QuickIncome[]>(`${this.base}/income/quick`, { headers: this.auth() });
+
+  createIncome = (body: QuickIncomeRequest) =>
+    request<QuickIncomeResponse>(`${this.base}/income/quick`, {
+      method: "POST",
+      headers: this.auth({ "content-type": "application/json" }),
+      body: JSON.stringify(body),
+    });
 
   pushProject = (body: ProjectRequest) =>
     request<ProjectResponse>(`${this.base}/projects`, {
@@ -120,11 +133,12 @@ export class DesktopClient {
    */
   async uploadReceipt(
     fileUri: string,
-    fields: { uploadId: string; note: string | null; capturedAt: string },
+    fields: { uploadId: string; note: string | null; capturedAt: string; attachTo?: string | null },
     onProgress: (fraction: number) => void,
   ): Promise<HttpResult<UploadResponse>> {
     const parameters: Record<string, string> = { uploadId: fields.uploadId, capturedAt: fields.capturedAt };
     if (fields.note) parameters.note = fields.note;
+    if (fields.attachTo) parameters.attachTo = fields.attachTo;
     try {
       const task = new File(fileUri).createUploadTask(`${this.base}/receipts/upload`, {
         httpMethod: "POST",

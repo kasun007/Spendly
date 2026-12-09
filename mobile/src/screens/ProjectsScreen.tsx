@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import { FlatList, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Badge, Button, Card, EmptyState, ProgressBar, Row, T } from "../components/ui";
+import { Badge, Button, Card, EmptyState, Fab, ProgressBar, Row, T } from "../components/ui";
 import { formatMoney } from "../lib/core";
 import { useProjects } from "../lib/projects";
 import { space, useColors } from "../lib/theme";
@@ -18,11 +18,7 @@ export function ProjectsScreen({ navigation }: TabScreen<"Projects">) {
         data={projects}
         keyExtractor={(p) => p.clientId}
         contentContainerStyle={{ padding: space.lg, gap: space.md, flexGrow: 1 }}
-        ListHeaderComponent={
-          projects.length ? (
-            <Button title="New project" icon="folder-plus" kind="outline" onPress={() => navigation.navigate("ProjectForm", {})} />
-          ) : undefined
-        }
+        ListFooterComponent={<View style={{ height: 72 }} />}
         ListEmptyComponent={
           <EmptyState
             icon="folder"
@@ -69,6 +65,7 @@ export function ProjectsScreen({ navigation }: TabScreen<"Projects">) {
           );
         }}
       />
+      {projects.length > 0 && <Fab label="New project" icon="folder-plus" onPress={() => navigation.navigate("ProjectForm", {})} />}
     </SafeAreaView>
   );
 }

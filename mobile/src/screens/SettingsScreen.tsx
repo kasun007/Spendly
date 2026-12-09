@@ -1,4 +1,7 @@
 import Constants from "expo-constants";
+import * as LocalAuthentication from "expo-local-authentication";
+import { canUseAppLock } from "../components/LockGate";
+import { enableNotifications } from "../lib/notifications";
 import { Alert, Switch, View } from "react-native";
 import { Button, Card, ConnectionPill, Notice, Row, Screen, T } from "../components/ui";
 import { formatDate } from "../lib/core";
@@ -77,6 +80,56 @@ export function SettingsScreen({ navigation }: TabScreen<"Settings">) {
           />
         </Row>
         <Button title={`Send now${waiting ? ` (${waiting})` : ""}`} kind="outline" icon="upload-cloud" onPress={() => retryNow()} disabled={!waiting} />
+      </Card>
+
+      <Card>
+        <T size={13} weight="600" color="textMuted">
+          NOTIFICATIONS AND SECURITY
+        </T>
+        <Row style={{ justifyContent: "space-between" }}>
+          <View style={{ flex: 1, paddingRight: space.md }}>
+            <T weight="500">Tell me when the desktop decides</T>
+            <T size={13} color="textMuted">
+              A notification when something you sent is approved or discarded, while Spendly is in the background.
+            </T>
+          </View>
+          <Switch
+            accessibilityLabel="Notifications for approvals"
+            value={prefs.notify}
+            onValueChange={async (v) => {
+              if (v && !(await enableNotifications())) {
+                Alert.alert("Notifications are off", "Allow notifications for Spendly in your phone's settings, then try again.");
+                return;
+              }
+              setPrefs({ ...prefs, notify: v });
+            }}
+            trackColor={{ true: c.brand, false: c.border }}
+          />
+        </Row>
+        <Row style={{ justifyContent: "space-between" }}>
+          <View style={{ flex: 1, paddingRight: space.md }}>
+            <T weight="500">Lock Spendly</T>
+            <T size={13} color="textMuted">
+              Ask for your fingerprint, face or phone PIN when opening the app.
+            </T>
+          </View>
+          <Switch
+            accessibilityLabel="Lock Spendly"
+            value={prefs.appLock}
+            onValueChange={async (v) => {
+              if (v) {
+                if (!(await canUseAppLock())) {
+                  Alert.alert("No screen lock", "Set up a fingerprint, face unlock or PIN on this phone first.");
+                  return;
+                }
+                const ok = await LocalAuthentication.authenticateAsync({ promptMessage: "Confirm to turn on the app lock" });
+                if (!ok.success) return;
+              }
+              setPrefs({ ...prefs, appLock: v });
+            }}
+            trackColor={{ true: c.brand, false: c.border }}
+          />
+        </Row>
       </Card>
 
       <Card>

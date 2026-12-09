@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { SummaryResponse } from "../../../shared/src/mobile-api";
+import type { BudgetUse, SummaryResponse } from "../../../shared/src/mobile-api";
 import { useConnection } from "./connection";
 import { storage } from "./storage";
 
@@ -38,4 +38,27 @@ export function useSummary() {
   }, [refresh, approvedCount]);
 
   return { summary, loading, error, refresh };
+}
+
+/** This month's budgets from the desktop, cached for offline use. */
+export function useBudgets() {
+  const conn = useConnection();
+  const [budgets, setBudgets] = useState<BudgetUse[]>([]);
+
+  useEffect(() => {
+    void storage.loadBudgets().then((b) => b && setBudgets((cur) => (cur.length ? cur : b)));
+  }, []);
+
+  const approvedCount = Object.values(conn.quick).filter((q) => q.status === "accepted").length;
+  useEffect(() => {
+    if (!conn.client || conn.phase !== "online") return;
+    void conn.client.budgets().then((res) => {
+      if (res.body) {
+        setBudgets(res.body);
+        void storage.saveBudgets(res.body);
+      }
+    });
+  }, [conn.client, conn.phase, approvedCount]);
+
+  return budgets;
 }

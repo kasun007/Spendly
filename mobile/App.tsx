@@ -12,6 +12,8 @@ import { ProjectsProvider } from "./src/lib/projects";
 import { QueueProvider, useQueue } from "./src/lib/queue";
 import { isDarkScheme, useColors } from "./src/lib/theme";
 import type { RootStackParamList, TabParamList } from "./src/navigation";
+import { LockGate } from "./src/components/LockGate";
+import { AddIncomeScreen } from "./src/screens/AddIncomeScreen";
 import { CameraScreen } from "./src/screens/CameraScreen";
 import { ConnectionScreen } from "./src/screens/ConnectionScreen";
 import { HistoryScreen } from "./src/screens/HistoryScreen";
@@ -102,6 +104,7 @@ function Root() {
         <Stack.Screen name="Preview" component={PreviewScreen} options={{ title: "Crop and send" }} />
         <Stack.Screen name="ProcessingStatus" component={ProcessingStatusScreen} options={{ title: "Status" }} />
         <Stack.Screen name="QuickExpense" component={QuickExpenseScreen} options={{ title: "Add expense", presentation: "modal" }} />
+        <Stack.Screen name="AddIncome" component={AddIncomeScreen} options={{ title: "Add income", presentation: "modal" }} />
         <Stack.Screen name="Queue" component={UploadQueueScreen} options={{ title: "Upload queue" }} />
         <Stack.Screen name="Project" component={ProjectScreen} options={{ title: "Project" }} />
         <Stack.Screen name="ProjectForm" component={ProjectFormScreen} options={({ route }) => ({ title: route.params.clientId ? "Edit project" : "New project", presentation: "modal" })} />
@@ -117,7 +120,9 @@ function WithSplash() {
   const onDone = useCallback(() => setSplashDone(true), []);
   return (
     <View style={{ flex: 1 }}>
-      <Root />
+      <LockGate>
+        <Root />
+      </LockGate>
       {!splashDone && <BrandSplash ready={phase !== "loading"} onDone={onDone} />}
     </View>
   );

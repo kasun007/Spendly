@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 import type { LocalProject, ProjectExpense, QueueItem } from "./core";
-import type { SummaryResponse } from "../../../shared/src/mobile-api";
+import type { BudgetUse, SummaryResponse } from "../../../shared/src/mobile-api";
 
 /**
  * Secrets (device token) live in SecureStore (Keychain / Keystore), readable only while the
@@ -18,6 +18,7 @@ const K = {
   settings: "spendly.settings",
   projects: "spendly.projects.v1",
   summary: "spendly.summary.v1",
+  budgets: "spendly.budgets.v1",
 };
 
 export interface SavedConnection {
@@ -32,6 +33,10 @@ export interface SavedConnection {
 
 export interface AppPrefs {
   autoUpload: boolean;
+  /** Local notification when the desktop approves or discards something. */
+  notify: boolean;
+  /** Ask for fingerprint / face / device PIN when opening the app. */
+  appLock: boolean;
 }
 
 export const storage = {
@@ -70,7 +75,7 @@ export const storage = {
 
   async getPrefs(): Promise<AppPrefs> {
     const raw = await AsyncStorage.getItem(K.settings);
-    return { autoUpload: true, ...(raw ? JSON.parse(raw) : {}) };
+    return { autoUpload: true, notify: false, appLock: false, ...(raw ? JSON.parse(raw) : {}) };
   },
   setPrefs: (p: AppPrefs) => AsyncStorage.setItem(K.settings, JSON.stringify(p)),
 
@@ -94,4 +99,14 @@ export const storage = {
     }
   },
   saveSummary: (s: SummaryResponse) => AsyncStorage.setItem(K.summary, JSON.stringify(s)),
+
+  async loadBudgets(): Promise<BudgetUse[] | null> {
+    try {
+      const raw = await AsyncStorage.getItem(K.budgets);
+      return raw ? (JSON.parse(raw) as BudgetUse[]) : null;
+    } catch {
+      return null;
+    }
+  },
+  saveBudgets: (b: BudgetUse[]) => AsyncStorage.setItem(K.budgets, JSON.stringify(b)),
 };

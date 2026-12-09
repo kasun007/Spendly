@@ -1,7 +1,8 @@
 import { useLayoutEffect } from "react";
-import { Alert, Pressable, View } from "react-native";
+import { Alert, Pressable, Share, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { Badge, Button, Card, EmptyState, Notice, ProgressBar, Row, Screen, T } from "../components/ui";
+import { Ring } from "../components/Ring";
+import { Badge, Button, Card, EmptyState, Notice, Row, Screen, T } from "../components/ui";
 import { formatDate, formatMoney, type ProjectExpenseStatus } from "../lib/core";
 import { useConnection } from "../lib/connection";
 import { useProjects } from "../lib/projects";
@@ -29,12 +30,33 @@ export function ProjectScreen({ navigation, route }: RootScreen<"Project">) {
       title: project?.name ?? "Project",
       headerRight: () =>
         project ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Edit project" hitSlop={10} onPress={() => navigation.navigate("ProjectForm", { clientId: project.clientId })}>
-            <Feather name="edit-2" size={18} color={c.brand} />
-          </Pressable>
+          <Row style={{ gap: 20 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Share a summary" hitSlop={10} onPress={() => void shareSummary()}>
+              <Feather name="share" size={18} color={c.brand} />
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Edit project" hitSlop={10} onPress={() => navigation.navigate("ProjectForm", { clientId: project.clientId })}>
+              <Feather name="edit-2" size={18} color={c.brand} />
+            </Pressable>
+          </Row>
         ) : null,
     });
-  }, [navigation, project, c.brand]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navigation, project, c.brand, expensesOf, statusOf]);
+
+  // A plain-text summary to send over WhatsApp, email, etc.
+  async function shareSummary() {
+    if (!project) return;
+    const list = expensesOf(project.clientId).filter((e) => statusOf(e) !== "discarded");
+    const totals = totalsOf(project);
+    const lines = [
+      `${project.name}: ${formatMoney(totals.totalMinor)}${project.budgetMinor ? ` of ${formatMoney(project.budgetMinor)} budget` : ""}`,
+      "",
+      ...list.map((e) => `${formatDate(e.date)}  ${e.vendor}  ${formatMoney(e.amountMinor, e.currency)}`),
+      "",
+      "Sent from Spendly",
+    ];
+    await Share.share({ title: project.name, message: lines.join("\n") });
+  }
 
   if (!project) {
     return (
@@ -86,14 +108,14 @@ export function ProjectScreen({ navigation, route }: RootScreen<"Project">) {
           {formatMoney(t.totalMinor)}
         </T>
         {project.budgetMinor ? (
-          <View style={{ gap: 4 }}>
-            <ProgressBar value={Math.min(1, t.budgetUsed ?? 0)} color={over ? c.destructive : (t.budgetUsed ?? 0) >= 0.9 ? c.warning : c.brand} />
-            <T size={13} color={over ? "destructive" : "textMuted"}>
+          <Row style={{ gap: space.md }}>
+            <Ring value={t.budgetUsed ?? 0} label={`${Math.round((t.budgetUsed ?? 0) * 100)}% of the budget used`} />
+            <T size={13} color={over ? "destructive" : "textMuted"} style={{ flex: 1 }}>
               {over
                 ? `Over the ${formatMoney(project.budgetMinor)} budget by ${formatMoney(t.totalMinor - project.budgetMinor)}`
-                : `${formatMoney(project.budgetMinor - t.totalMinor)} left of ${formatMoney(project.budgetMinor)} · ${Math.round((t.budgetUsed ?? 0) * 100)}% used`}
+                : `${formatMoney(project.budgetMinor - t.totalMinor)} left of ${formatMoney(project.budgetMinor)}`}
             </T>
-          </View>
+          </Row>
         ) : null}
         {t.approvedMinor > 0 && (
           <T size={13} color="textMuted">

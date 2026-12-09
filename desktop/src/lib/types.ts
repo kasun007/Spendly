@@ -45,6 +45,11 @@ export interface Expense {
   receiptId?: string;
   recurring: boolean;
   needsReview: boolean;
+  /** Paid in another currency: amountMinor is the converted amount in `currency`. */
+  originalAmountMinor?: Minor;
+  originalCurrency?: CurrencyCode;
+  /** Base units per 1 original unit, as typed ("302.75"). */
+  fxRate?: string;
   /** Set for expenses that came from a phone project (see lib/mobile.ts projectKey). */
   projectId?: string;
   projectName?: string;

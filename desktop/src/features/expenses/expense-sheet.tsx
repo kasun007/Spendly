@@ -16,11 +16,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDate, toISO } from "@/lib/dates";
-import { parseMoney, toInputString } from "@/lib/money";
+import { convertToBase, formatMoney, parseMoney, toInputString } from "@/lib/money";
 import { isMobileQuickId } from "@/lib/mobile-inbox";
 import { useDeleteExpenses, useSaveExpense } from "@/lib/mutations";
 import { useCategories, useSettings, useVendors } from "@/lib/queries";
-import { PAYMENT_METHODS, type ExpenseStatus, type PaymentMethod } from "@/lib/types";
+import { PAYMENT_METHODS, type CurrencyCode, type ExpenseStatus, type PaymentMethod } from "@/lib/types";
+
+const CURRENCY_CODES: CurrencyCode[] = ["LKR", "USD", "EUR", "GBP", "INR"];
 import { cn } from "@/lib/utils";
 
 const schema = z.object({
@@ -56,9 +58,6 @@ export function ExpenseSheet() {
   const save = useSaveExpense();
   const qc = useQueryClient();
   const [repeat, setRepeat] = useState<"never" | "weekly" | "monthly">("never");
-  useEffect(() => {
-    if (expenseSheet.open) setRepeat("never");
-  }, [expenseSheet.open]);
   const { data: settings } = useSettings();
   const discard = useDeleteExpenses();
   const fromPhone = !!editing && isMobileQuickId(editing.id) && editing.status === "draft";
@@ -75,12 +74,29 @@ export function ExpenseSheet() {
     if (cat && !getFieldState("categoryId").isDirty && categories.some((c) => c.id === cat && !c.archived)) setValue("categoryId", cat);
   }, [vendorValue, vendors, categories, editing, getFieldState, setValue]);
 
+  // Paid in another currency: the amount field holds the foreign amount, converted at `rate`.
+  const base: CurrencyCode = editing?.currency ?? settings?.currency ?? "LKR";
+  const [paidIn, setPaidIn] = useState<CurrencyCode>(base);
+  const [rate, setRate] = useState("");
+  const [rateError, setRateError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!expenseSheet.open) return;
+    setRepeat("never");
+    setPaidIn(editing?.originalCurrency ?? editing?.currency ?? settings?.currency ?? "LKR");
+    setRate(editing?.fxRate ?? localStorage.getItem(`spendly.rate.${editing?.originalCurrency ?? ""}`) ?? "");
+    setRateError(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expenseSheet.open, editing]);
+  const foreign = paidIn !== base;
+  const typedAmount = parseMoney(useWatch({ control, name: "amount" }) ?? "");
+  const converted = foreign && typedAmount ? convertToBase(typedAmount, rate) : null;
+
   useEffect(() => {
     if (!expenseSheet.open) return;
     reset(
       editing
         ? {
-            amount: toInputString(editing.amountMinor),
+            amount: toInputString(editing.originalAmountMinor ?? editing.amountMinor),
             vendor: editing.vendorName,
             date: formatDate(editing.date),
             description: editing.description,
@@ -103,6 +119,14 @@ export function ExpenseSheet() {
   }, [expenseSheet.open, editing, reset]);
 
   const onSubmit = handleSubmit(async (v) => {
+    const typed = parseMoney(v.amount)!;
+    const inBase = foreign ? convertToBase(typed, rate) : typed;
+    if (inBase === null) {
+      setRateError(`Enter how many ${base} one ${paidIn} cost, e.g. 302.75.`);
+      return;
+    }
+    if (foreign) localStorage.setItem(`spendly.rate.${paidIn}`, rate.trim());
+    const fx = foreign ? { originalAmountMinor: typed, originalCurrency: paidIn, fxRate: rate.trim() } : { originalAmountMinor: undefined, originalCurrency: undefined, fxRate: undefined };
     localStorage.setItem(LAST_CATEGORY, v.categoryId);
     const status: ExpenseStatus = editing?.status === "draft" && v.status === "paid" ? "paid" : v.status;
     const date = toISO(parse(v.date, "dd/MM/yyyy", new Date()));
@@ -112,8 +136,8 @@ export function ExpenseSheet() {
         description: v.description,
         categoryId: v.categoryId,
         paymentMethod: v.paymentMethod,
-        amountMinor: parseMoney(v.amount)!,
-        currency: settings?.currency ?? "LKR",
+        amountMinor: inBase,
+        currency: base,
         frequency: repeat,
         nextDate: nextOccurrence(date, repeat),
         active: true,
@@ -122,7 +146,8 @@ export function ExpenseSheet() {
     await save.mutateAsync({
       id: editing?.id,
       input: {
-        amountMinor: parseMoney(v.amount)!,
+        ...fx,
+        amountMinor: inBase,
         vendorName: v.vendor,
         vendorId: "",
         date: toISO(parse(v.date, "dd/MM/yyyy", new Date())),
@@ -130,7 +155,7 @@ export function ExpenseSheet() {
         categoryId: v.categoryId,
         paymentMethod: v.paymentMethod,
         status,
-        currency: editing?.currency ?? settings?.currency ?? "LKR",
+        currency: base,
         note: v.note || undefined,
         receiptId: editing?.receiptId,
         recurring: editing?.recurring ?? repeat !== "never",
@@ -176,7 +201,22 @@ export function ExpenseSheet() {
         >
           <Field label="Amount" htmlFor="amount" error={err.amount?.message}>
             <div className="flex items-center gap-2">
-              <span className="text-[13px] text-muted-foreground">{editing?.currency ?? settings?.currency ?? "LKR"}</span>
+              <Select value={paidIn} onValueChange={(v) => {
+                setPaidIn(v as CurrencyCode);
+                setRate(localStorage.getItem(`spendly.rate.${v}`) ?? "");
+                setRateError(null);
+              }}>
+                <SelectTrigger className="h-11 w-[84px] shrink-0" aria-label="Paid in currency">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {CURRENCY_CODES.map((code) => (
+                    <SelectItem key={code} value={code}>
+                      {code}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <Input
                 id="amount"
                 inputMode="decimal"
@@ -188,6 +228,34 @@ export function ExpenseSheet() {
                 {...register("amount")}
               />
             </div>
+            {foreign && (
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px]">
+                <Label htmlFor="fx-rate" className="font-normal text-muted-foreground">
+                  1 {paidIn} =
+                </Label>
+                <Input
+                  id="fx-rate"
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  value={rate}
+                  onChange={(e) => {
+                    setRate(e.target.value);
+                    setRateError(null);
+                  }}
+                  className="h-8 w-[120px] text-right num"
+                  aria-invalid={!!rateError}
+                />
+                <span className="text-muted-foreground">{base}</span>
+                <span className="ml-auto font-medium num" aria-live="polite">
+                  {converted !== null ? `= ${formatMoney(converted, base)}` : ""}
+                </span>
+                {rateError && (
+                  <p role="alert" className="w-full text-[11px] text-destructive">
+                    {rateError}
+                  </p>
+                )}
+              </div>
+            )}
           </Field>
 
           <Field label="Vendor" htmlFor="vendor" error={err.vendor?.message}>

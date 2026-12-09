@@ -9,8 +9,7 @@ import {
   parseMoney,
   parseQty,
   sumMinor,
-  toInputString,
-} from "./money";
+  toInputString, convertToBase } from "./money";
 
 describe("money", () => {
   it("formats minor units with grouping and two decimals", () => {
@@ -71,5 +70,16 @@ describe("quantities", () => {
     expect(formatQty(22500)).toBe("22.5");
     expect(formatQty(4000)).toBe("4");
     expect(formatQty(125)).toBe("0.125");
+  });
+});
+
+describe("currency conversion", () => {
+  it("converts at a typed rate without floating-point drift", () => {
+    expect(convertToBase(1_250, "302.75")).toBe(378_438); // USD 12.50 → LKR 3,784.38
+    expect(convertToBase(100, "0.1")).toBe(10);
+    expect(convertToBase(33, "3.333333")).toBe(110);
+    expect(convertToBase(100, "0")).toBeNull();
+    expect(convertToBase(100, "abc")).toBeNull();
+    expect(convertToBase(100, "1,5")).toBeNull();
   });
 });

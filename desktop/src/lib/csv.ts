@@ -10,7 +10,7 @@ export function csvCell(value: string | number | undefined | null): string {
 }
 
 export function expensesToCsv(rows: Expense[], categories: Map<string, Category>): string {
-  const header = ["Number", "Date", "Vendor", "Description", "Category", "Payment", "Status", "Amount", "Currency", "VAT", "Note"];
+  const header = ["Number", "Date", "Vendor", "Description", "Category", "Payment", "Status", "Amount", "Currency", "VAT", "Note", "Original amount", "Original currency", "Rate", "Project"];
   const lines = rows.map((e) =>
     [
       e.number,
@@ -24,6 +24,10 @@ export function expensesToCsv(rows: Expense[], categories: Map<string, Category>
       e.currency,
       e.vatMinor ? toInputString(e.vatMinor) : "",
       e.note ?? "",
+      e.originalAmountMinor != null ? toInputString(e.originalAmountMinor) : "",
+      e.originalCurrency ?? "",
+      e.fxRate ?? "",
+      e.projectName ?? "",
     ]
       .map(csvCell)
       .join(","),

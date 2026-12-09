@@ -119,3 +119,16 @@ export function formatQty(milli: number): string {
   const frac = milli % 1000;
   return frac ? `${whole}.${frac.toString().padStart(3, "0").replace(/0+$/, "")}` : String(whole);
 }
+
+/**
+ * Convert a foreign amount to the base currency at `rate` (base units per 1 foreign unit, e.g.
+ * 302.75 LKR per USD). Rates are typed with up to 6 decimals, so the maths runs in integers.
+ */
+export function convertToBase(foreignMinor: Minor, rate: string): Minor | null {
+  const m = /^(\d{1,7})(?:\.(\d{1,6}))?$/.exec(rate.trim());
+  if (!m) return null;
+  const micro = BigInt(m[1]) * 1_000_000n + BigInt((m[2] ?? "").padEnd(6, "0"));
+  if (micro === 0n) return null;
+  const product = BigInt(foreignMinor) * micro;
+  return Number((product + 500_000n) / 1_000_000n); // round half up
+}

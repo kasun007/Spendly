@@ -221,7 +221,19 @@ export function ExpensesTable({
         header: "Amount",
         size: 130,
         sortDescFirst: true,
-        cell: (c) => <Money minor={c.getValue()} className="font-medium" />,
+        cell: (c) => {
+          const e = c.row.original;
+          return (
+            <span className="flex flex-col items-end leading-tight">
+              <Money minor={c.getValue()} className="font-medium" />
+              {e.originalCurrency && e.originalAmountMinor != null && (
+                <span className="text-[11px] text-muted-foreground num" title={`1 ${e.originalCurrency} = ${e.fxRate} ${e.currency}`}>
+                  {formatMoney(e.originalAmountMinor, e.originalCurrency)}
+                </span>
+              )}
+            </span>
+          );
+        },
       }),
       ...(hasPhoneDrafts
         ? [

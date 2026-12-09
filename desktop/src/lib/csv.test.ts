@@ -32,6 +32,8 @@ describe("csv", () => {
       needsReview: false,
     };
     const csv = expensesToCsv([e], new Map(CATEGORIES.map((c) => [c.id, c])));
-    expect(csv.split("\r\n")[1]).toBe("EXP-1,07/12/2026,Shop,Lunch,Food,Card,paid,1234.50,LKR,,");
+    expect(csv.split("\r\n")[1]).toBe("EXP-1,07/12/2026,Shop,Lunch,Food,Card,paid,1234.50,LKR,,,,,,");
+    const usd = expensesToCsv([{ ...e, originalAmountMinor: 1250, originalCurrency: "USD", fxRate: "302.75", projectName: "Trip" }], new Map(CATEGORIES.map((c) => [c.id, c])));
+    expect(usd.split("\r\n")[1].endsWith(",12.50,USD,302.75,Trip")).toBe(true);
   });
 });

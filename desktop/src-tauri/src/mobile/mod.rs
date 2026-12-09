@@ -46,12 +46,29 @@ pub struct AppState {
     /// The desktop's categories and vendors, as last sent by the UI (starts from shared/data).
     pub categories: Arc<std::sync::RwLock<Vec<Category>>>,
     pub vendors: Arc<std::sync::RwLock<Vec<Vendor>>>,
+    /// Languages the installed Tesseract knows, and whether to also read Sinhala.
+    pub tesseract_langs: Arc<Vec<String>>,
+    pub read_sinhala: Arc<std::sync::atomic::AtomicBool>,
     /// The desktop's saved expenses, for the phone's spending summary (None in tests/examples).
     pub ledger: Option<Arc<crate::ledger::Ledger>>,
     ws_connections: Arc<Mutex<HashMap<String, usize>>>,
 }
 
 impl AppState {
+    /// The `-l` argument for Tesseract: English, plus Sinhala when chosen and installed.
+    pub fn ocr_languages(&self) -> String {
+        if self.read_sinhala.load(std::sync::atomic::Ordering::Relaxed) && self.tesseract_langs.iter().any(|l| l == "sin") {
+            "eng+sin".into()
+        } else {
+            "eng".into()
+        }
+    }
+
+    pub fn set_read_sinhala(&self, on: bool) {
+        self.read_sinhala.store(on, std::sync::atomic::Ordering::Relaxed);
+        let _ = self.store.meta_set("ocr_sinhala", if on { "1" } else { "0" });
+    }
+
     pub fn categories(&self) -> Vec<Category> {
         self.categories.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
@@ -89,6 +106,8 @@ impl AppState {
             .meta_get_or_init("desktop_id", || uuid::Uuid::new_v4().to_string())
             .map_err(|e| e.to_string())?;
         let (events, _) = broadcast::channel(256);
+        let read_sinhala = store.meta_get("ocr_sinhala").ok().flatten().as_deref() == Some("1");
+        let langs = tesseract.as_deref().map(pipeline::tesseract_languages).unwrap_or_default();
         Ok(Self {
             store: Arc::new(store),
             pairing: Arc::new(Mutex::new(Pairing::default())),
@@ -100,6 +119,8 @@ impl AppState {
             tesseract,
             categories: Arc::new(std::sync::RwLock::new(serde_json::from_str(CATEGORIES_JSON).expect("shared/data/categories.json is valid"))),
             vendors: Arc::new(std::sync::RwLock::new(serde_json::from_str(VENDORS_JSON).expect("shared/data/vendors.json is valid"))),
+            tesseract_langs: Arc::new(langs),
+            read_sinhala: Arc::new(std::sync::atomic::AtomicBool::new(read_sinhala)),
             ledger: None,
             ws_connections: Arc::new(Mutex::new(HashMap::new())),
         })
@@ -198,6 +219,9 @@ pub struct UploadHistoryItem {
     pub receipt: ReceiptSummary,
     pub device_name: String,
 }
+
+/// Device id for receipts imported on the desktop itself.
+pub const DESKTOP_DEVICE: &str = "desktop";
 
 pub struct MobileController {
     pub state: AppState,
@@ -405,6 +429,9 @@ impl MobileController {
     }
 
     fn device_name_of(&self, id: &str) -> String {
+        if id == DESKTOP_DEVICE {
+            return "this computer".into();
+        }
         self.state.store.device_name(id).ok().flatten().unwrap_or_else(|| "Removed device".into())
     }
 
@@ -495,6 +522,19 @@ impl MobileController {
             let _ = self.state.events.send(MobileEvent::Quick { expense: q });
         }
         Ok(())
+    }
+
+    /// Receipts added on this computer (drag and drop, paste, file picker) use the same
+    /// pipeline as phone uploads, under the pseudo-device "desktop".
+    pub async fn import_receipt(&self, bytes: Vec<u8>, name: &str) -> Result<ReceiptSummary, String> {
+        let upload_id = format!("desktop-{}", uuid::Uuid::now_v7());
+        let (r, _) = api::ingest(
+            &self.state,
+            api::Ingest { device_id: DESKTOP_DEVICE, upload_id: &upload_id, bytes, client_name: Some(name), note: None, captured_at: None, attach_to: None },
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+        Ok(r)
     }
 
     pub fn resolve_income(&self, id: &str, accepted: bool) -> Result<(), String> {

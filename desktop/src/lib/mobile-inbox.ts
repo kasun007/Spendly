@@ -30,7 +30,7 @@ const VIEW_WIDTH = 420;
 export async function reviewFromInbox(r: InboxReceipt, queue: ReceiptReview["queue"]): Promise<ReceiptReview> {
   const images = await mobile.receiptImages(r.id);
   const isPdf = r.mime === "application/pdf";
-  const natural = isPdf ? { width: VIEW_WIDTH, height: 560 } : await imageSize(images.enhanced ?? images.original);
+  const natural = isPdf && !images.enhanced ? { width: VIEW_WIDTH, height: 560 } : await imageSize(images.enhanced ?? images.original);
   const scale = VIEW_WIDTH / natural.width;
   const e = r.extracted;
   const score = (present: boolean) => (present ? Math.max(0.5, Math.min(0.84, e?.confidence ?? 0.5)) : 0);
@@ -59,12 +59,13 @@ export async function reviewFromInbox(r: InboxReceipt, queue: ReceiptReview["que
     image: {
       width: VIEW_WIDTH,
       height: Math.round(natural.height * scale),
-      original: isPdf ? pdfPlaceholder(r.fileName) : images.original,
-      enhanced: isPdf ? pdfPlaceholder(r.fileName) : (images.enhanced ?? images.original),
+      // PDFs show their rendered first page when it could be made.
+      original: isPdf ? (images.enhanced ?? pdfPlaceholder(r.fileName)) : images.original,
+      enhanced: isPdf ? (images.enhanced ?? pdfPlaceholder(r.fileName)) : (images.enhanced ?? images.original),
       pages: 1,
     },
     steps,
-    engine: `From ${r.deviceName} · ${r.ocrAvailable ? "Tesseract OCR" : "OCR not installed, enter details by hand"}`,
+    engine: `${r.deviceId === "desktop" ? "Added on this computer" : `From ${r.deviceName}`} · ${r.ocrAvailable ? "Tesseract OCR" : "Text recognition not available, enter details by hand"}`,
     overallScore: e?.confidence ?? 0,
     queue,
     fields: {

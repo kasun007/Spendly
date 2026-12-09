@@ -1,9 +1,8 @@
 import { ScanLine } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { toast } from "sonner";
+import { importReceiptFiles, importReceiptPaths } from "@/lib/import-receipts";
 
-const ACCEPTED = /\.(jpe?g|png|webp|pdf)$/i;
 
 /**
  * Dropping files anywhere opens the scanner upload queue (design-spec §6).
@@ -16,17 +15,18 @@ export function GlobalDropzone() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    const handleFiles = (names: string[]) => {
-      const ok = names.filter((n) => ACCEPTED.test(n));
-      const skipped = names.length - ok.length;
+    // Paste (Ctrl/⌘ V) an image or PDF anywhere, unless typing in a field.
+    const onPaste = (e: ClipboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      const files = Array.from(e.clipboardData?.files ?? []);
+      if (!files.length) return;
+      e.preventDefault();
       navigate("/scanner");
-      if (ok.length) {
-        toast(`${ok.length} file${ok.length === 1 ? "" : "s"} ready to scan`, {
-          description: "Import and OCR arrive with the receipt pipeline (M3). Sample receipts are in the queue.",
-        });
-      }
-      if (skipped) toast.warning(`${skipped} file${skipped === 1 ? "" : "s"} skipped. Use JPG, PNG, WEBP or PDF.`);
+      void importReceiptFiles(files);
     };
+    window.addEventListener("paste", onPaste);
+    const stopPaste = () => window.removeEventListener("paste", onPaste);
 
     if ("__TAURI_INTERNALS__" in window) {
       let unlisten: (() => void) | undefined;
@@ -39,7 +39,8 @@ export function GlobalDropzone() {
             else if (p.type === "leave") setOver(false);
             else if (p.type === "drop") {
               setOver(false);
-              handleFiles(p.paths.map((path) => path.split(/[\\/]/).pop() ?? path));
+              navigate("/scanner");
+              void importReceiptPaths(p.paths);
             }
           })
           .then((u) => {
@@ -50,6 +51,7 @@ export function GlobalDropzone() {
       return () => {
         cancelled = true;
         unlisten?.();
+        stopPaste();
       };
     }
 
@@ -70,7 +72,8 @@ export function GlobalDropzone() {
       e.preventDefault();
       depth = 0;
       setOver(false);
-      handleFiles(Array.from(e.dataTransfer?.files ?? []).map((f) => f.name));
+      navigate("/scanner");
+      void importReceiptFiles(Array.from(e.dataTransfer?.files ?? []));
     };
     window.addEventListener("dragenter", enter);
     window.addEventListener("dragleave", leave);
@@ -81,6 +84,7 @@ export function GlobalDropzone() {
       window.removeEventListener("dragleave", leave);
       window.removeEventListener("dragover", overFn);
       window.removeEventListener("drop", drop);
+      stopPaste();
     };
   }, [navigate]);
 

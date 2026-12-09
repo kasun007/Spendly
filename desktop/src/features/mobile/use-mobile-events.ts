@@ -38,7 +38,7 @@ export function useMobileEvents() {
             void qc.invalidateQueries({ queryKey: ["dashboard"] });
             const r = payload.receipt;
             if (r.stage === "ready_for_review") {
-              toast(`New receipt from your phone`, {
+              toast(r.deviceId === "desktop" ? `Receipt read: ${r.extracted?.vendor ?? r.fileName}` : `New receipt from your phone`, {
                 description: `${r.fileName}${r.extracted?.totalMinor != null ? ` · ${formatMoney(r.extracted.totalMinor, "LKR")}` : ""}. It's in the Receipt Scanner queue.`,
               });
             }

@@ -22,7 +22,7 @@ import { useTheme } from "@/hooks/use-theme";
 import { api } from "@/lib/api";
 import { autoBackups, type BackupFile, createBackup, describeBackup, parseBackup, restoreBackup } from "@/lib/backup";
 import { formatDate } from "@/lib/dates";
-import { isTauri, mobile } from "@/lib/mobile";
+import { isTauri } from "@/lib/mobile";
 import { useSaveSettings } from "@/lib/mutations";
 import { useSettings } from "@/lib/queries";
 import { formatRate } from "@/lib/receipt";
@@ -257,10 +257,11 @@ function VatInput({ value, onSave }: { value: number | null; onSave: (bp: number
 }
 
 function OcrStatus({ desktop }: { desktop: boolean }) {
-  const { data, isPending } = useQuery({ queryKey: ["mobile", "info"], queryFn: mobile.info, enabled: desktop });
+  const { data, isPending, refetch } = useQuery({ queryKey: ["ocr-info"], queryFn: () => invoke<{ installed: boolean; languages: string[]; readSinhala: boolean }>("ocr_info"), enabled: desktop });
   if (!desktop) return <p className="text-[13px] text-muted-foreground">Text recognition runs in the desktop app.</p>;
   if (isPending) return <div className="skeleton h-4 w-64" />;
-  const on = !!data?.ocrAvailable;
+  const on = !!data?.installed;
+  const hasSinhala = !!data?.languages.includes("sin");
   return (
     <div className="flex flex-col gap-3 text-[13px]">
       <div className="flex items-center gap-2">
@@ -269,9 +270,31 @@ function OcrStatus({ desktop }: { desktop: boolean }) {
       </div>
       <p className="text-xs text-muted-foreground">
         {on
-          ? "Receipts are read in English. Shop name, date, time, receipt number, payment method, totals and line items are filled in for you to check."
-          : "Receipts still upload, but you'll type the details yourself. On a Mac, install it with: brew install tesseract, then restart Spendly."}
+          ? "Photos and PDFs are read for the shop, date, time, receipt number, payment method, totals and line items, for you to check."
+          : "Receipts still come in, but you'll type the details yourself. On a Mac, install it with: brew install tesseract, then restart Spendly."}
       </p>
+      {on && (
+        <label className={cn("flex items-start gap-3 rounded-lg border p-3", !hasSinhala && "opacity-70")}>
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 accent-[var(--brand)]"
+            checked={!!data?.readSinhala && hasSinhala}
+            disabled={!hasSinhala}
+            onChange={async (e) => {
+              await invoke("set_read_sinhala", { on: e.target.checked });
+              await refetch();
+            }}
+          />
+          <span>
+            <span className="block font-medium">Also read Sinhala</span>
+            <span className="block text-xs text-muted-foreground">
+              {hasSinhala
+                ? "For receipts printed in Sinhala and English. Slightly slower."
+                : "Needs the Sinhala language data: run brew install tesseract-lang, then restart Spendly."}
+            </span>
+          </span>
+        </label>
+      )}
       <p className="text-xs text-muted-foreground">Nothing is sent to online services: receipts are read on this computer.</p>
     </div>
   );

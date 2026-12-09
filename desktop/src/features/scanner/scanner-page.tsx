@@ -1,6 +1,7 @@
 import { ArrowRight, FileText, Inbox, Upload } from "lucide-react";
 import { Link } from "react-router";
-import { toast } from "sonner";
+import { useRef } from "react";
+import { importReceiptFiles } from "@/lib/import-receipts";
 import { EmptyState, ErrorState, Kbd, PageTitle, Panel } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -8,6 +9,7 @@ import { useReceiptQueue } from "@/lib/queries";
 
 export function ScannerPage() {
   const { data, isPending, error, refetch } = useReceiptQueue();
+  const fileRef = useRef<HTMLInputElement>(null);
 
   return (
     <div className="mx-auto flex max-w-[1360px] flex-col gap-5 px-7 pt-6 pb-10">
@@ -25,9 +27,21 @@ export function ScannerPage() {
         }
       />
 
+      <input
+        ref={fileRef}
+        type="file"
+        multiple
+        accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf"
+        className="hidden"
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = "";
+          if (files.length) void importReceiptFiles(files);
+        }}
+      />
       <button
         type="button"
-        onClick={() => toast("File import arrives with the receipt pipeline in M3.")}
+        onClick={() => fileRef.current?.click()}
         className="flex flex-col items-center gap-2 rounded-xl border-2 border-dashed bg-sidebar px-6 py-10 text-center transition-colors hover:border-brand hover:bg-brand-soft"
       >
         <Upload className="size-6 text-muted-foreground" strokeWidth={1.6} />

@@ -468,3 +468,26 @@ async fn photos_attach_to_expenses_and_skip_review() {
     assert!(review.is_empty());
     assert_eq!(send(&ctx.app, multipart_with(&token, "up-bad", &png_bytes(8), None, Some("no spaces allowed"))).await.0, StatusCode::BAD_REQUEST);
 }
+
+/// macOS can render a PDF's first page with the built-in `sips`, so PDF receipts get an image to read.
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn pdf_receipts_are_rendered_to_an_image() {
+    let ctx = setup();
+    let token = pair(&ctx, "phone-pdf").await;
+    // Make a real one-page PDF from a PNG with sips.
+    let dir = tempfile::tempdir().unwrap();
+    let png = dir.path().join("r.png");
+    let pdf = dir.path().join("r.pdf");
+    std::fs::write(&png, png_bytes(3)).unwrap();
+    let ok = std::process::Command::new("/usr/bin/sips").args(["-s", "format", "pdf"]).arg(&png).arg("--out").arg(&pdf).status().unwrap();
+    assert!(ok.success());
+    let (status, res) = send(&ctx.app, multipart(&token, "up-pdf", &std::fs::read(&pdf).unwrap(), None)).await;
+    assert_eq!(status, StatusCode::CREATED, "{res}");
+    assert_eq!(res["receipt"]["mime"], "application/pdf");
+    let id = res["receipt"]["id"].as_str().unwrap().to_string();
+    wait_for_stage(&ctx.state, &id, ReceiptStage::ReadyForReview).await;
+    let row = ctx.state.store.get_receipt(&id).unwrap().unwrap();
+    let enhanced = row.enhanced_path.expect("the first page was rendered and enhanced");
+    assert!(std::path::Path::new(&enhanced).exists());
+}

@@ -219,48 +219,71 @@ async fn upload(
     }
 
     let (bytes, client_name) = file.ok_or_else(|| ApiError::BadRequest("A file field is required.".into()))?;
+    let (receipt, duplicate) = ingest(
+        &s,
+        Ingest { device_id: &device.id, upload_id: &upload_id, bytes, client_name: client_name.as_deref(), note: note.as_deref(), captured_at: captured_at.as_deref(), attach_to: attach_to.as_deref() },
+    )
+    .await?;
+    s.store.touch_sync(&device.id)?;
+    Ok((if duplicate { StatusCode::OK } else { StatusCode::CREATED }, Json(UploadResponse { receipt, duplicate })))
+}
+
+pub struct Ingest<'a> {
+    pub device_id: &'a str,
+    pub upload_id: &'a str,
+    pub bytes: Vec<u8>,
+    pub client_name: Option<&'a str>,
+    pub note: Option<&'a str>,
+    pub captured_at: Option<&'a str>,
+    pub attach_to: Option<&'a str>,
+}
+
+/// Validate, store and start processing a receipt file (phone upload or desktop import).
+/// Returns the receipt and whether it was already there (same file from the same source).
+pub async fn ingest(s: &AppState, n: Ingest<'_>) -> ApiResult<(ReceiptSummary, bool)> {
+    let bytes = n.bytes;
     if bytes.is_empty() {
         return Err(ApiError::BadRequest("The file is empty.".into()));
+    }
+    if bytes.len() > UPLOAD_MAX_BYTES {
+        return Err(ApiError::PayloadTooLarge);
     }
     let (mime, ext) = sniff_mime(&bytes)
         .ok_or_else(|| ApiError::UnsupportedMediaType("Only JPEG, PNG, WEBP or PDF files are accepted.".into()))?;
     validate_upload(&bytes, mime)?;
 
     let sha = hex::encode(Sha256::digest(&bytes));
-    if let Some(existing) = s.store.find_receipt_by_hash(&device.id, &sha)? {
-        s.store.touch_sync(&device.id)?;
-        return Ok((StatusCode::OK, Json(UploadResponse { receipt: existing.summary, duplicate: true })));
+    if let Some(existing) = s.store.find_receipt_by_hash(n.device_id, &sha)? {
+        return Ok((existing.summary, true));
     }
 
     let id = uuid::Uuid::now_v7().to_string();
     let path = s.files_dir.join(format!("{id}.{ext}"));
     tokio::fs::write(&path, &bytes).await?;
-    let file_name = display_name(client_name.as_deref(), ext);
+    let file_name = display_name(n.client_name, ext);
     let inserted = s.store.insert_receipt(&NewReceipt {
         id: &id,
-        device_id: &device.id,
-        upload_id: &upload_id,
+        device_id: n.device_id,
+        upload_id: n.upload_id,
         file_name: &file_name,
         stored_path: &path.to_string_lossy(),
         mime,
         size_bytes: bytes.len() as i64,
         sha256: &sha,
-        note: note.as_deref(),
-        captured_at: captured_at.as_deref(),
-        attached_to: attach_to.as_deref(),
+        note: n.note,
+        captured_at: n.captured_at,
+        attached_to: n.attach_to,
     })?;
     if !inserted {
         // Lost a race with a concurrent retry of the same uploadId.
         let _ = tokio::fs::remove_file(&path).await;
-        let existing = not_found(s.store.find_receipt_by_upload(&device.id, &upload_id)?)?;
-        return Ok((StatusCode::OK, Json(UploadResponse { receipt: existing.summary, duplicate: true })));
+        let existing = not_found(s.store.find_receipt_by_upload(n.device_id, n.upload_id)?)?;
+        return Ok((existing.summary, true));
     }
-    s.store.touch_sync(&device.id)?;
     s.broadcast_receipt(&id);
-
     let receipt = not_found(s.store.get_receipt(&id)?)?.summary;
     tokio::spawn(pipeline::process(s.clone(), id));
-    Ok((StatusCode::CREATED, Json(UploadResponse { receipt, duplicate: false })))
+    Ok((receipt, false))
 }
 
 async fn list_receipts(State(s): State<AppState>, AuthDevice(device): AuthDevice) -> ApiResult<Json<Vec<ReceiptSummary>>> {

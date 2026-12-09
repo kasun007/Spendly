@@ -100,6 +100,50 @@ fn mobile_set_reference(c: Ctl<'_>, categories: Vec<mobile::types::Category>, ve
     c.state.set_reference(categories, vendors);
 }
 
+/// Import receipt files dropped onto the window (real paths from the webview).
+#[tauri::command]
+async fn import_receipt_paths(c: Ctl<'_>, paths: Vec<String>) -> Result<Vec<Result<mobile::types::ReceiptSummary, String>>, String> {
+    let mut out = Vec::new();
+    for p in paths {
+        let name = std::path::Path::new(&p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        out.push(match tokio::fs::read(&p).await {
+            Ok(bytes) => c.import_receipt(bytes, &name).await,
+            Err(e) => Err(format!("Couldn't read {name}: {e}")),
+        });
+    }
+    Ok(out)
+}
+
+/// Import a receipt from bytes (pasted image or the file picker).
+#[tauri::command]
+async fn import_receipt_bytes(c: Ctl<'_>, name: String, base64: String) -> Result<mobile::types::ReceiptSummary, String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(base64).map_err(|e| e.to_string())?;
+    c.import_receipt(bytes, &name).await
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OcrInfo {
+    installed: bool,
+    languages: Vec<String>,
+    read_sinhala: bool,
+}
+
+#[tauri::command]
+fn ocr_info(c: Ctl<'_>) -> OcrInfo {
+    OcrInfo {
+        installed: c.state.tesseract.is_some(),
+        languages: c.state.tesseract_langs.as_ref().clone(),
+        read_sinhala: c.state.read_sinhala.load(std::sync::atomic::Ordering::Relaxed),
+    }
+}
+
+#[tauri::command]
+fn set_read_sinhala(c: Ctl<'_>, on: bool) {
+    c.state.set_read_sinhala(on);
+}
+
 #[tauri::command]
 fn mobile_resolve_income(c: Ctl<'_>, id: String, accepted: bool) -> Result<(), String> {
     c.resolve_income(&id, accepted)
@@ -273,6 +317,10 @@ pub fn run() {
             mobile_projects,
             mobile_set_reference,
             mobile_resolve_income,
+            import_receipt_paths,
+            import_receipt_bytes,
+            ocr_info,
+            set_read_sinhala,
             ledger_list,
             ledger_put,
             ledger_delete,

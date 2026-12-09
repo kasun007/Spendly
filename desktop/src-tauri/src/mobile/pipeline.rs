@@ -67,6 +67,51 @@ pub fn find_tesseract() -> Option<PathBuf> {
     dirs.into_iter().map(|d| d.join(exe)).find(|p| p.is_file())
 }
 
+/// Languages the installed Tesseract can read (e.g. ["eng", "osd", "sin"]).
+pub fn tesseract_languages(bin: &Path) -> Vec<String> {
+    std::process::Command::new(bin)
+        .arg("--list-langs")
+        .output()
+        .ok()
+        .map(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .chain(String::from_utf8_lossy(&o.stderr).lines())
+                .map(str::trim)
+                .filter(|l| !l.is_empty() && !l.contains(' ') && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Render a PDF's first page to PNG: macOS `sips`, or poppler's `pdftoppm` where installed.
+async fn render_pdf_first_page(pdf: &Path, out: &Path) -> Option<PathBuf> {
+    let run = |mut cmd: tokio::process::Command| async move {
+        let r = tokio::time::timeout(Duration::from_secs(30), cmd.kill_on_drop(true).stdout(Stdio::null()).stderr(Stdio::null()).status()).await;
+        matches!(r, Ok(Ok(st)) if st.success())
+    };
+    if cfg!(target_os = "macos") {
+        let mut cmd = tokio::process::Command::new("/usr/bin/sips");
+        cmd.args(["-s", "format", "png"]).arg(pdf).arg("--out").arg(out);
+        if run(cmd).await && out.exists() {
+            return Some(out.to_path_buf());
+        }
+    }
+    let prefix = out.with_extension("");
+    for dir in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"] {
+        let bin = Path::new(dir).join("pdftoppm");
+        if bin.is_file() {
+            let mut cmd = tokio::process::Command::new(bin);
+            cmd.args(["-png", "-r", "200", "-f", "1", "-l", "1", "-singlefile"]).arg(pdf).arg(&prefix);
+            if run(cmd).await && out.exists() {
+                return Some(out.to_path_buf());
+            }
+        }
+    }
+    None
+}
+
 /* ---------- Pipeline ---------- */
 
 pub async fn process(state: AppState, receipt_id: String) {
@@ -88,18 +133,20 @@ async fn run(state: &AppState, id: &str) -> Result<(), ApiError> {
     let original = PathBuf::from(&row.stored_path);
     let is_pdf = row.summary.mime == "application/pdf";
 
-    // 1. Enhance
+    // 1. Enhance (a PDF's first page is rendered to an image first)
     stage(state, id, ReceiptStage::Enhancing, None);
-    let enhanced = if is_pdf {
-        None
-    } else {
-        let out = original.with_file_name(format!("{id}.enhanced.png"));
-        let (src, dst) = (original.clone(), out.clone());
-        tokio::task::spawn_blocking(move || enhance(&src, &dst))
-            .await
-            .map_err(|e| ApiError::Internal(e.to_string()))??;
-        state.store.set_enhanced(id, &out.to_string_lossy())?;
-        Some(out)
+    let source = if is_pdf { render_pdf_first_page(&original, &original.with_file_name(format!("{id}.page1.png"))).await } else { Some(original.clone()) };
+    let enhanced = match source {
+        None => None,
+        Some(src) => {
+            let out = original.with_file_name(format!("{id}.enhanced.png"));
+            let dst = out.clone();
+            tokio::task::spawn_blocking(move || enhance(&src, &dst))
+                .await
+                .map_err(|e| ApiError::Internal(e.to_string()))??;
+            state.store.set_enhanced(id, &out.to_string_lossy())?;
+            Some(out)
+        }
     };
 
     // 2. OCR
@@ -107,7 +154,8 @@ async fn run(state: &AppState, id: &str) -> Result<(), ApiError> {
     let text = match (&state.tesseract, &enhanced) {
         (Some(bin), Some(img)) => {
             // Two layouts: mode 4 reads headers well, mode 6 keeps table rows together.
-            let (columns, table) = tokio::join!(run_tesseract(bin, img, "4"), run_tesseract(bin, img, "6"));
+            let langs = state.ocr_languages();
+            let (columns, table) = tokio::join!(run_tesseract(bin, img, "4", &langs), run_tesseract(bin, img, "6", &langs));
             match (columns, table) {
                 (Ok(a), Ok(b)) => Some(format!("{a}{PASS_SEPARATOR}{b}")),
                 (Ok(t), Err(_)) | (Err(_), Ok(t)) => Some(t),
@@ -136,7 +184,9 @@ async fn run(state: &AppState, id: &str) -> Result<(), ApiError> {
     // 4. Ready for review on the desktop
     let detail = match (&text, is_pdf, state.tesseract.is_some()) {
         (Some(_), _, _) => None,
-        (None, true, _) => Some("PDF received. Page rendering for OCR arrives with the full pipeline; enter details on the desktop."),
+        (None, true, _) if enhanced.is_none() => Some("This PDF couldn't be turned into an image on this computer. Enter the details by hand."),
+        (None, true, false) => Some("Text recognition isn't installed on the desktop. Enter the details there."),
+        (None, true, true) => Some("Couldn't read text from this PDF. Enter the details on the desktop."),
         (None, false, false) => Some("Text recognition isn't installed on the desktop. Enter the details there."),
         (None, false, true) => Some("Couldn't read text from this photo. Enter the details on the desktop."),
     };
@@ -202,11 +252,11 @@ fn stretch_contrast(mut img: image::GrayImage) -> image::GrayImage {
     img
 }
 
-async fn run_tesseract(bin: &Path, img: &Path, psm: &str) -> Result<String, String> {
+async fn run_tesseract(bin: &Path, img: &Path, psm: &str, langs: &str) -> Result<String, String> {
     let fut = tokio::process::Command::new(bin)
         .arg(img)
         .arg("stdout")
-        .args(["-l", "eng", "--psm", psm, "-c", "preserve_interword_spaces=1"])
+        .args(["-l", langs, "--psm", psm, "-c", "preserve_interword_spaces=1"])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true)

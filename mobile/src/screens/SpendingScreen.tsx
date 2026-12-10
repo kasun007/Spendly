@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import type { PeriodTotal, SummaryPoint } from "../../../shared/src/mobile-api";
-import { Card, EmptyState, Fab, Notice, Row, T } from "../components/ui";
+import { Card, EmptyState, Fab, IconBubble, Notice, Row, T } from "../components/ui";
+import { categoryIcon } from "../lib/categoryIcon";
 import {
   bucketLabel,
   changePct,
@@ -150,6 +151,7 @@ export function SpendingScreen({ navigation }: TabScreen<"Spending">) {
           ) : (
             <EmptyState
               icon="bar-chart-2"
+              accent="amber"
               title="Connect to see your spending"
               body="Spending is worked out on your desktop. Connect to it once and the latest figures stay on this phone."
             />
@@ -157,6 +159,7 @@ export function SpendingScreen({ navigation }: TabScreen<"Spending">) {
         ) : summary.expenseCount === 0 ? (
           <EmptyState
             icon="bar-chart-2"
+            accent="green"
             title="Nothing approved yet"
             body="Expenses you add or approve on the desktop show up here by day, week and month."
           />
@@ -209,14 +212,11 @@ export function SpendingScreen({ navigation }: TabScreen<"Spending">) {
                   return (
                     <View key={cat.categoryId} style={{ gap: 6 }}>
                       <Row style={{ justifyContent: "space-between" }}>
-                        <Row style={{ flex: 1 }}>
-                          <View
-                            style={{
-                              width: 8,
-                              height: 8,
-                              borderRadius: 2,
-                              backgroundColor: info?.color ?? c.textMuted,
-                            }}
+                        <Row style={{ flex: 1, gap: space.md }}>
+                          <IconBubble
+                            icon={categoryIcon(info?.name)}
+                            color={info?.color ?? c.textMuted}
+                            size={32}
                           />
                           <T numberOfLines={1} style={{ flex: 1 }}>
                             {info?.name ?? "Other"}
@@ -238,7 +238,7 @@ export function SpendingScreen({ navigation }: TabScreen<"Spending">) {
                           style={{
                             height: 6,
                             width: `${Math.max(2, share * 100)}%`,
-                            backgroundColor: c.brand,
+                            backgroundColor: info?.color ?? c.brand,
                             borderTopRightRadius: 3,
                             borderBottomRightRadius: 3,
                           }}
@@ -473,19 +473,19 @@ function RecentOnDesktop() {
       {shown.map((e) => {
         const cat = conn.allCategories.find((x) => x.id === e.categoryId);
         return (
-          <View key={e.id} accessible accessibilityLabel={`${e.vendorName}, ${formatMoney(e.amountMinor, e.currency)}, ${formatDate(e.date)}${e.status === "unpaid" ? ", unpaid" : ""}`} style={{ gap: 2 }}>
-            <Row style={{ justifyContent: "space-between" }}>
-              <Row style={{ flex: 1 }}>
-                <View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: cat?.color ?? c.textMuted }} />
+          <View key={e.id} accessible accessibilityLabel={`${e.vendorName}, ${formatMoney(e.amountMinor, e.currency)}, ${formatDate(e.date)}${e.status === "unpaid" ? ", unpaid" : ""}`} style={{ flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: 2 }}>
+            <IconBubble icon={categoryIcon(cat?.name)} color={cat?.color ?? c.textMuted} size={34} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Row style={{ justifyContent: "space-between" }}>
                 <T numberOfLines={1} style={{ flex: 1 }}>
                   {e.vendorName}
                 </T>
+                <T weight="600">{formatMoney(e.amountMinor, e.currency)}</T>
               </Row>
-              <T weight="600">{formatMoney(e.amountMinor, e.currency)}</T>
-            </Row>
-            <T size={12} color={e.status === "unpaid" ? "warning" : "textMuted"}>
-              {[formatDate(e.date), cat?.name, e.projectName, e.status === "unpaid" ? "Unpaid" : null, e.number].filter(Boolean).join(" · ")}
-            </T>
+              <T size={12} color={e.status === "unpaid" ? "warning" : "textMuted"}>
+                {[formatDate(e.date), cat?.name, e.projectName, e.status === "unpaid" ? "Unpaid" : null, e.number].filter(Boolean).join(" · ")}
+              </T>
+            </View>
           </View>
         );
       })}

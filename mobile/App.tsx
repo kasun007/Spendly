@@ -13,6 +13,7 @@ import { QueueProvider, useQueue } from "./src/lib/queue";
 import { isDarkScheme, useColors } from "./src/lib/theme";
 import type { RootStackParamList, TabParamList } from "./src/navigation";
 import { LockGate } from "./src/components/LockGate";
+import { ToastProvider } from "./src/components/Toast";
 import { AddIncomeScreen } from "./src/screens/AddIncomeScreen";
 import { CameraScreen } from "./src/screens/CameraScreen";
 import { ConnectionScreen } from "./src/screens/ConnectionScreen";
@@ -134,8 +135,10 @@ export default function App() {
       <ConnectionProvider>
         <QueueProvider>
           <ProjectsProvider>
-            <StatusBar style="auto" />
-            <WithSplash />
+            <ToastProvider>
+              <StatusBar style="auto" />
+              <WithSplash />
+            </ToastProvider>
           </ProjectsProvider>
         </QueueProvider>
       </ConnectionProvider>

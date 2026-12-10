@@ -19,6 +19,20 @@ const light = {
   success: "#1D7344",
   successSoft: "#E8F4EC",
   destructive: "#B4232C",
+  // Accents for icons, tiles and tints. Fills from the validated dataviz palette; the soft
+  // variants are backgrounds only, so text on them stays in `text`/`textMuted`.
+  blue: "#2A78D6",
+  blueSoft: "#E9F1FC",
+  orange: "#EB6834",
+  orangeSoft: "#FDEEE7",
+  green: "#1BAF7A",
+  greenSoft: "#E6F6F0",
+  amber: "#EDA100",
+  amberSoft: "#FDF5E1",
+  pink: "#E87BA4",
+  pinkSoft: "#FCEEF3",
+  violet: "#6250D6",
+  violetSoft: "#EEECFB",
 };
 
 const dark: typeof light = {
@@ -39,7 +53,22 @@ const dark: typeof light = {
   success: "#5BD08F",
   successSoft: "#15261C",
   destructive: "#FF8A8F",
+  blue: "#3987E5",
+  blueSoft: "#16243A",
+  orange: "#D95926",
+  orangeSoft: "#2D1B13",
+  green: "#199E70",
+  greenSoft: "#122A21",
+  amber: "#C98500",
+  amberSoft: "#2B2210",
+  pink: "#D55181",
+  pinkSoft: "#2D1620",
+  violet: "#9085E9",
+  violetSoft: "#1F1C36",
 };
+
+export type Accent = "blue" | "orange" | "green" | "amber" | "pink" | "violet";
+export const accentSoft = (c: Colors, a: Accent) => c[`${a}Soft` as const];
 
 export type Colors = typeof light;
 

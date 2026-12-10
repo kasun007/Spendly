@@ -11,6 +11,7 @@ import type {
   Expense,
   Income,
   ISODate,
+  ItemPriceSeries,
   Minor,
   PaymentMethod,
   ReportData,
@@ -292,6 +293,7 @@ export function buildReport(
     byVendor,
     byPayment,
     vatByQuarter,
+    itemPrices: itemPriceHistory(expenses),
     expenses,
     income,
   };
@@ -325,4 +327,47 @@ export function dueOccurrences(nextDate: ISODate, frequency: "weekly" | "monthly
     d = nextOccurrence(d, frequency, anchor);
   }
   return { due: due.slice(-max), next: d };
+}
+
+/* ---------- Item prices ---------- */
+
+/** "  Basmati  Rice 5KG " → "basmati rice 5kg" */
+export const itemKey = (name: string) => name.toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * Unit price of every item each time it was bought (expenses with line items), for items bought
+ * at least twice. Sorted by the size of the price change, biggest first.
+ */
+export function itemPriceHistory(expenses: Expense[]): ItemPriceSeries[] {
+  type Group = { names: Map<string, number>; points: ItemPriceSeries["points"] };
+  const groups = new Map<string, Group>();
+  for (const e of expenses) {
+    for (const it of e.items ?? []) {
+      if (!it.name.trim() || it.unitMinor <= 0) continue;
+      const key = itemKey(it.name);
+      const g: Group = groups.get(key) ?? { names: new Map(), points: [] };
+      g.names.set(it.name.trim(), (g.names.get(it.name.trim()) ?? 0) + 1);
+      g.points.push({ date: e.date, unitMinor: it.unitMinor, qtyMilli: it.qtyMilli, vendorName: e.vendorName, expenseNumber: e.number });
+      groups.set(key, g);
+    }
+  }
+  const out: ItemPriceSeries[] = [];
+  for (const [key, g] of groups) {
+    if (g.points.length < 2) continue;
+    const points = [...g.points].sort((a, b) => a.date.localeCompare(b.date) || a.expenseNumber.localeCompare(b.expenseNumber));
+    const prices = points.map((p) => p.unitMinor);
+    const firstMinor = prices[0];
+    const lastMinor = prices[prices.length - 1];
+    out.push({
+      key,
+      name: [...g.names.entries()].sort((a, b) => b[1] - a[1])[0][0],
+      points,
+      firstMinor,
+      lastMinor,
+      minMinor: Math.min(...prices),
+      maxMinor: Math.max(...prices),
+      changePct: firstMinor ? ((lastMinor - firstMinor) / firstMinor) * 100 : null,
+    });
+  }
+  return out.sort((a, b) => Math.abs(b.changePct ?? 0) - Math.abs(a.changePct ?? 0) || a.name.localeCompare(b.name));
 }

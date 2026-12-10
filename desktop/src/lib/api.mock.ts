@@ -262,6 +262,9 @@ async function expenseFromReceipt(id: string, data: ReceiptApproval, status: Exp
     recurring: false,
     needsReview: status === "draft",
     ...(origin ? { origin } : {}),
+    ...(data.items.length
+      ? { items: data.items.filter((i) => i.name.trim()).map((i) => ({ name: i.name.trim(), qtyMilli: i.qtyMilli, unitMinor: i.unitMinor, totalMinor: i.totalMinor })) }
+      : {}),
   };
   await persist([expense]);
   expenses = [...expenses, expense];

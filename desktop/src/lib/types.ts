@@ -52,9 +52,18 @@ export interface Expense {
   fxRate?: string;
   /** What a paired phone sent that became this record, so the phone can follow later edits. */
   origin?: RecordOrigin;
+  /** Line items, e.g. from an approved receipt. */
+  items?: ExpenseItem[];
   /** Set for expenses that came from a phone project (see lib/mobile.ts projectKey). */
   projectId?: string;
   projectName?: string;
+}
+
+export interface ExpenseItem {
+  name: string;
+  qtyMilli: number; // quantity × 1000
+  unitMinor: Minor;
+  totalMinor: Minor;
 }
 
 /** Links a desktop record back to the phone item it came from. */
@@ -245,11 +254,28 @@ export interface ReportData {
   incomeByCategory: { categoryId: string; totalMinor: Minor; count: number }[];
   byVendor: { vendorId: string; name: string; totalMinor: Minor; count: number; lastDate: ISODate }[];
   byPayment: { method: PaymentMethod; totalMinor: Minor; count: number }[];
+  /** Items bought at least twice in the range, with their unit price each time. */
+  itemPrices: ItemPriceSeries[];
   /** VAT paid per calendar quarter in the range ("2026-Q4"), for tax returns. */
   vatByQuarter: { quarter: string; vatMinor: Minor; grossMinor: Minor; count: number }[];
   /** The expenses and income in range, for CSV export. */
   expenses: Expense[];
   income: Income[];
+}
+
+/* ---------- Item prices ---------- */
+
+/** One item's unit price each time it was bought, for the price-over-time chart. */
+export interface ItemPriceSeries {
+  key: string; // normalised name
+  name: string;
+  points: { date: ISODate; unitMinor: Minor; qtyMilli: number; vendorName: string; expenseNumber: string }[];
+  firstMinor: Minor;
+  lastMinor: Minor;
+  minMinor: Minor;
+  maxMinor: Minor;
+  /** Percent change from the first to the latest price, or null with one purchase. */
+  changePct: number | null;
 }
 
 /* ---------- Expenses list ---------- */

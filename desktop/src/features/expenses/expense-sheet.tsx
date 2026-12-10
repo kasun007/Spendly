@@ -24,6 +24,7 @@ import { PAYMENT_METHODS, type CurrencyCode, type ExpenseStatus, type PaymentMet
 
 const CURRENCY_CODES: CurrencyCode[] = ["LKR", "USD", "EUR", "GBP", "INR"];
 import { cn } from "@/lib/utils";
+import { ItemsPanel } from "./items-panel";
 
 const schema = z.object({
   amount: z
@@ -199,6 +200,8 @@ export function ExpenseSheet() {
           className="flex flex-1 flex-col gap-4 overflow-y-auto px-6 py-5"
           noValidate
         >
+          {editing?.items?.length ? <ItemsPanel items={editing.items} totalMinor={editing.amountMinor} currency={editing.currency} /> : null}
+
           <Field label="Amount" htmlFor="amount" error={err.amount?.message}>
             <div className="flex items-center gap-2">
               <Select value={paidIn} onValueChange={(v) => {

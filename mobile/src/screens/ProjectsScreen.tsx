@@ -1,7 +1,6 @@
-import { Feather } from "@expo/vector-icons";
 import { FlatList, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Badge, Button, Card, EmptyState, Fab, ProgressBar, Row, T } from "../components/ui";
+import { Badge, Button, Card, EmptyState, Fab, IconBubble, ProgressBar, Row, T } from "../components/ui";
 import { formatMoney } from "../lib/core";
 import { useProjects } from "../lib/projects";
 import { space, useColors } from "../lib/theme";
@@ -21,6 +20,7 @@ export function ProjectsScreen({ navigation }: TabScreen<"Projects">) {
         ListFooterComponent={<View style={{ height: 72 }} />}
         ListEmptyComponent={
           <EmptyState
+            accent="violet"
             icon="folder"
             title="No projects yet"
             body="Group the costs of a trip, a renovation or an event. Add expenses here, even offline, then push the project to your desktop for approval."
@@ -34,7 +34,7 @@ export function ProjectsScreen({ navigation }: TabScreen<"Projects">) {
             <Card onPress={() => navigation.navigate("Project", { clientId: p.clientId })} accessibilityLabel={`Project ${p.name}`}>
               <Row style={{ justifyContent: "space-between" }}>
                 <Row style={{ flex: 1 }}>
-                  <Feather name="folder" size={18} color={c.textMuted} />
+                  <IconBubble icon="folder" accent="violet" size={32} />
                   <T weight="600" numberOfLines={1} style={{ flex: 1 }}>
                     {p.name}
                   </T>

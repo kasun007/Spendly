@@ -1,6 +1,5 @@
-import { Feather } from "@expo/vector-icons";
 import { Alert, Image, Pressable, View } from "react-native";
-import { Button, Card, EmptyState, Notice, ProgressBar, QueueBadge, Row, Screen, T } from "../components/ui";
+import { Button, Card, EmptyState, IconBubble, Notice, ProgressBar, QueueBadge, Row, Screen, T } from "../components/ui";
 import { isEditable, formatMoney, timeAgo, type QueueItem } from "../lib/core";
 import { useConnection } from "../lib/connection";
 import { useQueue } from "../lib/queue";
@@ -42,6 +41,7 @@ export function UploadQueueScreen({ navigation }: RootScreen<"Queue">) {
       {open.length === 0 ? (
         <Card>
           <EmptyState
+            accent="green"
             icon="check-circle"
             title="Everything is on your desktop"
             body={sentToday ? `${sentToday} item${sentToday === 1 ? "" : "s"} sent in the last 24 hours.` : "Captured receipts wait here until your desktop confirms it has them."}
@@ -99,7 +99,10 @@ function QueueRow({
           <Image source={{ uri: item.fileUri }} style={{ width: 48, height: 64, borderRadius: 6, backgroundColor: c.muted }} accessibilityIgnoresInvertColors />
         ) : (
           <View style={{ width: 48, height: 64, borderRadius: 6, backgroundColor: c.muted, alignItems: "center", justifyContent: "center" }}>
-            <Feather name={item.kind === "quick" ? "edit-3" : item.kind === "project" ? "folder" : item.kind === "income" ? "trending-up" : "file"} size={20} color={c.textMuted} />
+            <IconBubble
+              icon={item.kind === "quick" ? "edit-3" : item.kind === "project" ? "folder" : item.kind === "income" ? "trending-up" : "file-text"}
+              accent={item.kind === "quick" ? "orange" : item.kind === "project" ? "violet" : item.kind === "income" ? "green" : "blue"}
+            />
           </View>
         )}
         <View style={{ flex: 1, gap: 6 }}>

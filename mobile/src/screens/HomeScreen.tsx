@@ -1,11 +1,11 @@
 import { Feather } from "@expo/vector-icons";
 import { Pressable, View } from "react-native";
-import { Card, ConnectionPill, EmptyState, Notice, ProgressBar, Row, Screen, StageBadge, T } from "../components/ui";
+import { Card, ConnectionPill, EmptyState, IconBubble, Notice, ProgressBar, Row, Screen, StageBadge, T, type IconName } from "../components/ui";
 import { formatMoney, timeAgo } from "../lib/core";
 import { useConnection } from "../lib/connection";
 import { useQueue } from "../lib/queue";
 import { useSummary } from "../lib/summary";
-import { radius, space, useColors } from "../lib/theme";
+import { accentSoft, radius, space, useColors, type Accent } from "../lib/theme";
 import type { TabScreen } from "../navigation";
 
 /** Screen 3: capture actions, queue summary and recent uploads. */
@@ -23,28 +23,26 @@ export function HomeScreen({ navigation }: TabScreen<"Home">) {
 
   return (
     <Screen>
-      <ConnectionPill phase={conn.phase} name={conn.connection?.desktopName} onPress={() => navigation.navigate("Connection")} />
+      <View style={{ gap: 4 }}>
+        <T size={24} weight="700">
+          {greeting()}
+        </T>
+        <ConnectionPill phase={conn.phase} name={conn.connection?.desktopName} onPress={() => navigation.navigate("Connection")} />
+      </View>
 
       {conn.phase === "offline" && (
         <Notice tone="warning">Your desktop isn’t reachable. Keep capturing; receipts are saved here and sent automatically when it’s back.</Notice>
       )}
 
-      {/* The three ways to record something, side by side, then where things stand. */}
-      <Row style={{ gap: space.sm, alignItems: "stretch" }}>
-        <ActionTile icon="camera" label="Scan receipt" hint="Your desktop reads it" primary onPress={() => navigation.navigate("Camera")} />
-        <ActionTile icon="plus-circle" label="Add expense" hint="No receipt? Type it" onPress={() => navigation.navigate("QuickExpense")} />
-      </Row>
-      <Card onPress={() => navigation.navigate("AddIncome")} accessibilityLabel="Add income">
-        <Row>
-          <Feather name="trending-up" size={18} color={c.text} />
-          <T weight="600" style={{ flex: 1 }}>
-            Add income
-          </T>
-          <Feather name="chevron-right" size={18} color={c.textMuted} />
-        </Row>
-      </Card>
-
       <MonthCard onPress={() => navigation.navigate("Tabs", { screen: "Spending" })} />
+
+      {/* The ways to record something, each with its own colour so they're quick to tell apart. */}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
+        <ActionTile icon="camera" accent="blue" label="Scan receipt" hint="Your desktop reads it" onPress={() => navigation.navigate("Camera")} />
+        <ActionTile icon="edit-3" accent="orange" label="Add expense" hint="No receipt? Type it" onPress={() => navigation.navigate("QuickExpense")} />
+        <ActionTile icon="trending-up" accent="green" label="Add income" hint="Payments you received" onPress={() => navigation.navigate("AddIncome")} />
+        <ActionTile icon="folder" accent="violet" label="Projects" hint="Group a trip or job" onPress={() => navigation.navigate("Tabs", { screen: "Projects" })} />
+      </View>
 
       {(pending > 0 || uploading || failed > 0) && (
         <Card onPress={() => navigation.navigate("Queue")} accessibilityLabel="Open upload queue">
@@ -65,22 +63,27 @@ export function HomeScreen({ navigation }: TabScreen<"Home">) {
         </T>
         {recent.length === 0 ? (
           <Card>
-            <EmptyState icon="inbox" title="Nothing sent yet" body="Receipts you send appear here with their status on the desktop." />
+            <EmptyState icon="inbox" accent="blue" title="Nothing sent yet" body="Receipts you send appear here with their status on the desktop." />
           </Card>
         ) : (
           recent.map((r) => (
             <Card key={r.id} onPress={() => navigation.navigate("ProcessingStatus", { receiptId: r.id })} accessibilityLabel={`Receipt ${r.fileName}`}>
-              <Row style={{ justifyContent: "space-between" }}>
-                <T weight="600" numberOfLines={1} style={{ flex: 1 }}>
-                  {r.extracted?.vendor ?? r.note ?? "Receipt"}
-                </T>
-                <T weight="600">{r.extracted?.totalMinor != null ? formatMoney(r.extracted.totalMinor, r.extracted.currency) : ""}</T>
-              </Row>
-              <Row style={{ justifyContent: "space-between" }}>
-                <StageBadge stage={r.stage} />
-                <T size={12} color="textMuted">
-                  {r.expenseNumber ?? timeAgo(r.receivedAt)}
-                </T>
+              <Row style={{ gap: space.md }}>
+                <IconBubble icon="file-text" accent="blue" />
+                <View style={{ flex: 1, gap: 6 }}>
+                  <Row style={{ justifyContent: "space-between" }}>
+                    <T weight="600" numberOfLines={1} style={{ flex: 1 }}>
+                      {r.extracted?.vendor ?? r.note ?? "Receipt"}
+                    </T>
+                    <T weight="600">{r.extracted?.totalMinor != null ? formatMoney(r.extracted.totalMinor, r.extracted.currency) : ""}</T>
+                  </Row>
+                  <Row style={{ justifyContent: "space-between" }}>
+                    <StageBadge stage={r.stage} />
+                    <T size={12} color="textMuted">
+                      {r.expenseNumber ?? timeAgo(r.receivedAt)}
+                    </T>
+                  </Row>
+                </View>
               </Row>
             </Card>
           ))
@@ -90,35 +93,58 @@ export function HomeScreen({ navigation }: TabScreen<"Home">) {
   );
 }
 
-/** This month's spending at a glance; opens the Spending tab. */
+/** This month's spending at a glance, on a brand-coloured card; opens the Spending tab. */
 function MonthCard({ onPress }: { onPress: () => void }) {
   const c = useColors();
   const { summary } = useSummary();
   if (!summary || summary.expenseCount === 0) return null;
+  const fg = c.brandText;
   return (
-    <Card onPress={onPress} accessibilityLabel={`Spent this month: ${formatMoney(summary.month.totalMinor, summary.currency)}. Open spending.`}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Spent this month: ${formatMoney(summary.month.totalMinor, summary.currency)}. Open spending.`}
+      onPress={onPress}
+      style={({ pressed }) => ({ backgroundColor: c.brand, borderRadius: radius.lg + 4, padding: space.xl, gap: space.md, opacity: pressed ? 0.9 : 1 })}
+    >
       <Row style={{ justifyContent: "space-between" }}>
-        <View style={{ gap: 2 }}>
-          <T size={13} color="textMuted">
-            Spent this month
-          </T>
-          <T size={20} weight="600">
-            {formatMoney(summary.month.totalMinor, summary.currency)}
-          </T>
-          <T size={12} color="textMuted">
-            {`Today ${formatMoney(summary.today.totalMinor, summary.currency)} · this week ${formatMoney(summary.week.totalMinor, summary.currency)}`}
-          </T>
-        </View>
-        <Feather name="bar-chart-2" size={20} color={c.textMuted} />
+        <T size={13} weight="500" style={{ color: fg, opacity: 0.85 }}>
+          Spent this month
+        </T>
+        <Feather name="arrow-up-right" size={18} color={fg} />
       </Row>
-    </Card>
+      <T size={32} weight="700" style={{ color: fg }}>
+        {formatMoney(summary.month.totalMinor, summary.currency)}
+      </T>
+      <Row style={{ gap: space.sm }}>
+        <HeroStat label="Today" value={formatMoney(summary.today.totalMinor, summary.currency)} />
+        <HeroStat label="This week" value={formatMoney(summary.week.totalMinor, summary.currency)} />
+      </Row>
+    </Pressable>
   );
 }
 
-/** A large tappable tile for the main actions on Home. */
-function ActionTile({ icon, label, hint, onPress, primary }: { icon: "camera" | "plus-circle"; label: string; hint: string; onPress: () => void; primary?: boolean }) {
+function HeroStat({ label, value }: { label: string; value: string }) {
   const c = useColors();
-  const fg = primary ? c.brandText : c.text;
+  return (
+    <View style={{ flex: 1, backgroundColor: "rgba(255,255,255,0.16)", borderRadius: radius.md, paddingVertical: space.sm, paddingHorizontal: space.md, gap: 2 }}>
+      <T size={12} style={{ color: c.brandText, opacity: 0.85 }}>
+        {label}
+      </T>
+      <T size={15} weight="600" style={{ color: c.brandText }}>
+        {value}
+      </T>
+    </View>
+  );
+}
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
+
+/** A tappable tile for a main action, tinted in its own colour. */
+function ActionTile({ icon, accent, label, hint, onPress }: { icon: IconName; accent: Accent; label: string; hint: string; onPress: () => void }) {
+  const c = useColors();
   return (
     <Pressable
       accessibilityRole="button"
@@ -126,24 +152,25 @@ function ActionTile({ icon, label, hint, onPress, primary }: { icon: "camera" | 
       accessibilityHint={hint}
       onPress={onPress}
       style={({ pressed }) => ({
-        flex: 1,
-        minHeight: 120,
-        backgroundColor: primary ? c.brand : c.card,
-        borderColor: c.border,
-        borderWidth: primary ? 0 : 1,
+        width: "48.8%",
+        flexGrow: 1,
+        minHeight: 112,
+        backgroundColor: accentSoft(c, accent),
         borderRadius: radius.lg,
         padding: space.lg,
         gap: space.sm,
         justifyContent: "space-between",
-        opacity: pressed ? 0.85 : 1,
+        transform: [{ scale: pressed ? 0.97 : 1 }],
       })}
     >
-      <Feather name={icon} size={26} color={fg} />
+      <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: c[accent], alignItems: "center", justifyContent: "center" }}>
+        <Feather name={icon} size={20} color="#FFFFFF" />
+      </View>
       <View style={{ gap: 2 }}>
-        <T size={17} weight="600" style={{ color: fg }}>
+        <T size={16} weight="600">
           {label}
         </T>
-        <T size={12} style={{ color: fg, opacity: 0.8 }}>
+        <T size={12} color="textMuted">
           {hint}
         </T>
       </View>

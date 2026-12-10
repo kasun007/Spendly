@@ -5,7 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import type { ReceiptStage } from "../../../shared/src/mobile-api";
 import type { QueueState } from "../lib/core";
 import type { Phase } from "../lib/connection";
-import { font, radius, space, useColors, type Colors } from "../lib/theme";
+import { accentSoft, font, radius, space, useColors, type Accent, type Colors } from "../lib/theme";
 
 export type IconName = ComponentProps<typeof Feather>["name"];
 
@@ -254,11 +254,22 @@ export function ConnectionPill({ phase, name, onPress }: { phase: Phase; name?: 
   );
 }
 
-export function EmptyState({ icon, title, body, action }: { icon: IconName; title: string; body: string; action?: ReactNode }) {
+/** An icon in a tinted circle; the colour says what kind of thing it is at a glance. */
+export function IconBubble({ icon, accent, color, size = 36 }: { icon: IconName; accent?: Accent; color?: string; size?: number }) {
   const c = useColors();
+  const fg = color ?? (accent ? c[accent] : c.brand);
+  const bg = color ? `${color}22` : accent ? accentSoft(c, accent) : c.brandSoft;
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: "center", justifyContent: "center" }}>
+      <Feather name={icon} size={Math.round(size * 0.47)} color={fg} />
+    </View>
+  );
+}
+
+export function EmptyState({ icon, title, body, action, accent = "blue" }: { icon: IconName; title: string; body: string; action?: ReactNode; accent?: Accent }) {
   return (
     <View style={{ alignItems: "center", paddingVertical: 40, paddingHorizontal: space.xl, gap: space.sm }}>
-      <Feather name={icon} size={40} color={c.textMuted} />
+      <IconBubble icon={icon} accent={accent} size={72} />
       <T size={17} weight="600" style={{ marginTop: space.sm, textAlign: "center" }}>
         {title}
       </T>

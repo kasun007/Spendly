@@ -2,7 +2,7 @@ import { Feather } from "@expo/vector-icons";
 import { useCallback, useMemo, useState } from "react";
 import { RefreshControl, SectionList, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Badge, Card, Chip, EmptyState, Row, StageBadge, T } from "../components/ui";
+import { Badge, Card, Chip, EmptyState, IconBubble, Row, StageBadge, T } from "../components/ui";
 import { formatDate, formatMoney, isEditable, todayIso } from "../lib/core";
 import { useConnection } from "../lib/connection";
 import { useQueue } from "../lib/queue";
@@ -159,7 +159,7 @@ export function HistoryScreen({ navigation }: TabScreen<"History">) {
           </T>
         )}
         ListEmptyComponent={
-          <EmptyState icon="clock" title={filter === "all" ? "No history yet" : "Nothing here yet"} body="Receipts, expenses and income you send to your desktop show up here with their status." />
+          <EmptyState icon="clock" accent="violet" title={filter === "all" ? "No history yet" : "Nothing here yet"} body="Receipts, expenses and income you send to your desktop show up here with their status." />
         }
         renderItem={({ item }) => (
           <Card
@@ -172,9 +172,14 @@ export function HistoryScreen({ navigation }: TabScreen<"History">) {
             }
             accessibilityLabel={`${item.title}${item.amount != null ? `, ${formatMoney(item.amount, item.currency)}` : ""}`}
           >
+            <Row style={{ gap: space.md, alignItems: "flex-start" }}>
+              <IconBubble
+                icon={item.kind === "receipt" ? "file-text" : item.kind === "income" ? "trending-up" : item.project ? "folder" : "edit-3"}
+                accent={item.kind === "receipt" ? "blue" : item.kind === "income" ? "green" : item.project ? "violet" : "orange"}
+              />
+              <View style={{ flex: 1, gap: space.sm }}>
             <Row style={{ justifyContent: "space-between" }}>
               <Row style={{ flex: 1 }}>
-                <Feather name={item.kind === "receipt" ? "file-text" : item.kind === "income" ? "trending-up" : item.project ? "folder" : "edit-3"} size={15} color={c.textMuted} />
                 <T weight="600" numberOfLines={1} style={{ flex: 1 }}>
                   {item.title}
                 </T>
@@ -200,6 +205,8 @@ export function HistoryScreen({ navigation }: TabScreen<"History">) {
               <T size={12} color="textMuted">
                 {item.number ?? (item.kind === "receipt" ? "Receipt" : `${item.kind === "income" ? "Income" : "Expense"} · ${formatDate(item.day)}`)}
               </T>
+            </Row>
+              </View>
             </Row>
           </Card>
         )}

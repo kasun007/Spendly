@@ -7,6 +7,7 @@ import {
   duplicateVendorGroups,
   looksLikeSameVendor,
   dueOccurrences,
+  itemPriceHistory,
   monthsBetween,
   nextOccurrence,
   projectMonth,
@@ -226,5 +227,22 @@ describe("VAT by quarter", () => {
       { quarter: "2026-Q3", vatMinor: 0, grossMinor: 0, count: 0 },
       { quarter: "2026-Q4", vatMinor: 180, grossMinor: 1_180, count: 1 },
     ]);
+  });
+});
+
+describe("item prices", () => {
+  it("tracks each item's unit price over time, ignoring case and spacing", () => {
+    const item = (name: string, unitMinor: number, qtyMilli = 1000) => ({ name, unitMinor, qtyMilli, totalMinor: (unitMinor * qtyMilli) / 1000 });
+    const series = itemPriceHistory([
+      exp({ date: "2026-10-01", amountMinor: 1, number: "EXP-1", items: [item("Eggs (10)", 60_000), item("Milk 1L", 48_000)] }),
+      exp({ date: "2026-12-01", amountMinor: 1, number: "EXP-3", items: [item("EGGS  (10)", 69_000), item("Sugar", 29_000)] }),
+      exp({ date: "2026-11-01", amountMinor: 1, number: "EXP-2", items: [item("Eggs (10)", 65_000), item("Milk 1L", 46_000)] }),
+    ]);
+    expect(series.map((s) => s.name)).toEqual(["Eggs (10)", "Milk 1L"]); // sugar bought once
+    const eggs = series[0];
+    expect(eggs.points.map((p) => p.unitMinor)).toEqual([60_000, 65_000, 69_000]);
+    expect([eggs.firstMinor, eggs.lastMinor, eggs.minMinor, eggs.maxMinor]).toEqual([60_000, 69_000, 60_000, 69_000]);
+    expect(eggs.changePct).toBeCloseTo(15);
+    expect(series[1].changePct).toBeCloseTo(-4.1667, 3);
   });
 });

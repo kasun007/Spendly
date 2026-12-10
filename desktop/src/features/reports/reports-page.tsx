@@ -15,6 +15,7 @@ import { useCategoryMap, useReport } from "@/lib/queries";
 import { saveFile } from "@/lib/save-file";
 import type { Category, ReportData } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { ItemPricePanel } from "./item-price-panel";
 
 export function ReportsPage() {
   const [range, setRange] = useRangeParam("year");
@@ -103,6 +104,7 @@ export function ReportsPage() {
               emptyText="No income in this period."
             />
           </div>
+          {data.itemPrices.length > 0 && <ItemPricePanel series={data.itemPrices} />}
           <VatPanel report={data} />
         </div>
       )}

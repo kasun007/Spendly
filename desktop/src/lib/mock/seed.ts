@@ -163,6 +163,7 @@ export function buildSeed(now = new Date()): SeedData {
 
   drafts.sort((a, b) => a.date.localeCompare(b.date) || a.vendorName.localeCompare(b.vendorName));
   const expenses: Expense[] = drafts.map((d, i) => ({ ...d, id: `exp-${1001 + i}`, number: `EXP-${1001 + i}` }));
+  addGroceryItems(expenses, now);
 
   const income: Income[] = [];
   for (let m = 12; m >= 0; m--) {
@@ -204,4 +205,44 @@ export function buildSeed(now = new Date()): SeedData {
   ];
 
   return { expenses, income, budgets };
+}
+
+/** Staples with a starting price (LKR) and a monthly price drift, so sample mode shows price trends. */
+const STAPLES: { name: string; unit: number; drift: number; qty: number[] }[] = [
+  { name: "Samba rice 5kg", unit: 1350, drift: 0.018, qty: [1000] },
+  { name: "Eggs (10)", unit: 520, drift: 0.025, qty: [1000, 2000] },
+  { name: "Fresh milk 1L", unit: 480, drift: 0.008, qty: [1000, 2000, 3000] },
+  { name: "Coconut oil 750ml", unit: 890, drift: -0.012, qty: [1000] },
+  { name: "Red dhal 1kg", unit: 410, drift: 0.011, qty: [1000, 2000] },
+  { name: "Sugar 1kg", unit: 290, drift: 0.004, qty: [1000] },
+  { name: "Tea 400g", unit: 1150, drift: 0.015, qty: [1000] },
+  { name: "Bread loaf", unit: 160, drift: 0.02, qty: [1000, 2000] },
+];
+
+/**
+ * Line items for the sample grocery expenses. Uses its own random stream so the rest of the sample
+ * data stays the same. Items fit inside the total; whatever is left is simply not itemised.
+ */
+function addGroceryItems(expenses: Expense[], now: Date) {
+  const rand = mulberry32(777);
+  const today = toISO(now);
+  const monthIndex = (iso: string) => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7));
+  const latest = monthIndex(today);
+  for (const e of expenses) {
+    if (e.vendorId !== "ven-grocers") continue;
+    const monthsAgo = latest - monthIndex(e.date);
+    const pool = [...STAPLES].sort(() => rand() - 0.5).slice(0, 3 + Math.floor(rand() * 3));
+    const items: NonNullable<Expense["items"]> = [];
+    let left = e.amountMinor;
+    for (const st of pool) {
+      const noise = 1 + (rand() - 0.5) * 0.04;
+      const unitMinor = Math.round(st.unit * Math.pow(1 + st.drift, 12 - monthsAgo) * noise) * 100;
+      const qtyMilli = st.qty[Math.floor(rand() * st.qty.length)];
+      const totalMinor = Math.round((unitMinor * qtyMilli) / 1000);
+      if (totalMinor > left) continue;
+      left -= totalMinor;
+      items.push({ name: st.name, qtyMilli, unitMinor, totalMinor });
+    }
+    if (items.length) e.items = items;
+  }
 }

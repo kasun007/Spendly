@@ -1,5 +1,6 @@
 import * as Haptics from "expo-haptics";
 import { useToast } from "../components/Toast";
+import { useCustomIncomeCategories } from "../lib/customCategories";
 import { useLayoutEffect, useMemo, useState } from "react";
 import {
   Alert,
@@ -38,10 +39,13 @@ export function AddIncomeScreen({
     [navigation, editing],
   );
 
-  const incomeCategories = useMemo(
+  const desktopIncomeCategories = useMemo(
     () => conn.allCategories.filter((x) => x.kind === "income" && !x.archived),
     [conn.allCategories],
   );
+  // Plus any typed on this phone, reusable until the desktop has them.
+  const custom = useCustomIncomeCategories(desktopIncomeCategories, c.violet);
+  const incomeCategories = custom.categories;
   const [amount, setAmount] = useState(
     editing ? formatAmount(editing.amountMinor).replace(/,/g, "") : "",
   );
@@ -88,7 +92,7 @@ export function AddIncomeScreen({
       currency: "LKR",
       date,
       source: source.trim(),
-      categoryId,
+      categoryId: custom.resolve(categoryId),
       note: note.trim() || undefined,
     };
     if (editing) {
@@ -181,6 +185,7 @@ export function AddIncomeScreen({
             value={categoryId}
             onChange={setCategoryId}
             usage={usage}
+            onAdd={custom.add}
           />
           <DateField value={date} onChange={setDate} />
           <Field

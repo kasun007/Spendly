@@ -51,6 +51,7 @@ export const mobile = {
   revoke: (deviceId: string) => invoke<boolean>("mobile_revoke", { deviceId }),
   uploads: (limit = 100) => invoke<UploadHistoryItem[]>("mobile_uploads", { limit }),
   inbox: () => invoke<Inbox>("mobile_inbox"),
+  receiptsExtracted: (ids: string[]) => invoke<Record<string, NonNullable<InboxReceipt["extracted"]>>>("mobile_receipts_extracted", { ids }),
   receiptImages: (id: string) => invoke<{ original: string; enhanced: string | null }>("mobile_receipt_images", { id }),
   resolveReceipt: (id: string, approved: boolean, expenseNumber?: string) =>
     invoke<void>("mobile_resolve_receipt", { id, approved, expenseNumber }),

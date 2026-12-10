@@ -3,11 +3,11 @@ import { format, isValid, parse } from "date-fns";
 import { useEffect, useMemo } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
-import { CategoryDot, ShortcutHint } from "@/components/common";
+import { ShortcutHint } from "@/components/common";
+import { CategorySelect } from "@/components/common/category-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDate, toISO } from "@/lib/dates";
@@ -130,19 +130,7 @@ export function IncomeSheet({ editing, sources, onClose }: { editing: Income | n
                 control={control}
                 name="categoryId"
                 render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger id="income-category" className="h-[34px] w-full">
-                      <SelectValue placeholder="Choose…" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {incomeCategories.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          <CategoryDot color={c.color} />
-                          {c.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+<CategorySelect id="income-category" kind="income" categories={incomeCategories} value={field.value} onChange={field.onChange} invalid={!!err.categoryId} />
                 )}
               />
             </Field>

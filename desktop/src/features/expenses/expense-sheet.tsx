@@ -8,7 +8,8 @@ import { api } from "@/lib/api";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { useUi } from "@/app/ui-state";
-import { CategoryDot, ShortcutHint } from "@/components/common";
+import { ShortcutHint } from "@/components/common";
+import { CategorySelect } from "@/components/common/category-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -279,19 +280,7 @@ export function ExpenseSheet() {
                 control={control}
                 name="categoryId"
                 render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger id="category" className="h-[34px] w-full">
-                      <SelectValue placeholder="Choose…" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {expenseCategories.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          <CategoryDot color={c.color} />
-                          {c.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+<CategorySelect id="category" kind="expense" categories={expenseCategories} value={field.value} onChange={field.onChange} invalid={!!err.categoryId} />
                 )}
               />
             </Field>

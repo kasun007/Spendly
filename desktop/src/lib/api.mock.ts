@@ -96,10 +96,36 @@ export async function initMockApi(): Promise<void> {
     // Every expense's vendor must exist (e.g. one created by an approval in an earlier session).
     for (const e of expenses) if (!vendors.some((v) => v.id === e.vendorId)) vendors.push({ id: e.vendorId, name: e.vendorName });
     await runRecurringNow();
+    await backfillReceiptItems();
     // Daily automatic backup; never block start-up on it.
     void import("./backup").then(({ runDailyBackup }) => runDailyBackup(loadSettings(), toISO(now))).catch((e) => console.error("Automatic backup failed", e));
   } catch (e) {
     console.error("Couldn't load saved data", e);
+  }
+}
+
+/**
+ * Expenses approved before line items were kept get them back from the receipt the desktop still
+ * has on file. Runs once per expense; never blocks start-up.
+ */
+async function backfillReceiptItems(): Promise<void> {
+  const missing = expenses.filter((e) => !e.items && e.receiptId && isMobileReceiptId(e.receiptId));
+  if (!missing.length) return;
+  try {
+    const found = await mobile.receiptsExtracted(missing.map((e) => mobileReceiptKey(e.receiptId!)));
+    const updated: Expense[] = [];
+    for (const e of missing) {
+      const items = (found[mobileReceiptKey(e.receiptId!)]?.items ?? [])
+        .filter((i) => i.name.trim())
+        .map((i) => ({ name: i.name.trim(), qtyMilli: i.qtyMilli, unitMinor: i.unitMinor, totalMinor: i.totalMinor }));
+      if (items.length) updated.push({ ...e, items });
+    }
+    if (!updated.length) return;
+    await persistSaved(updated);
+    const byId = new Map(updated.map((e) => [e.id, e]));
+    expenses = expenses.map((e) => byId.get(e.id) ?? e);
+  } catch (e) {
+    console.error("Couldn't recover receipt items", e);
   }
 }
 

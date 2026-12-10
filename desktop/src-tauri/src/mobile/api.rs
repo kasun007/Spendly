@@ -389,7 +389,7 @@ async fn create_income(
     AuthDevice(device): AuthDevice,
     body: Result<Json<QuickIncomeRequest>, JsonRejection>,
 ) -> ApiResult<(StatusCode, Json<QuickIncomeResponse>)> {
-    let req = json_body(body)?;
+    let mut req = json_body(body)?;
     let bad = |m: &str| Err(ApiError::BadRequest(m.into()));
     if !is_safe_id(&req.client_id) {
         return bad("clientId must be 1–64 letters, digits, '-' or '_'.");
@@ -407,7 +407,15 @@ async fn create_income(
     if source.is_empty() {
         return bad("source is required (up to 120 characters).");
     }
-    if !s.categories().iter().any(|c| c.id == req.category_id && c.kind == "income") {
+    // "new:<name>" is a category the user created on the phone; the desktop creates it (or
+    // reuses one with the same name) when the income is approved.
+    if let Some(name) = req.category_id.strip_prefix(NEW_CATEGORY_PREFIX) {
+        let name = clean_text(name, 40);
+        if name.is_empty() {
+            return bad("New category name is required (up to 40 characters).");
+        }
+        req.category_id = format!("{NEW_CATEGORY_PREFIX}{name}");
+    } else if !s.categories().iter().any(|c| c.id == req.category_id && c.kind == "income") {
         return bad("Unknown income categoryId.");
     }
     if let Some(existing) = s.store.find_income(&device.id, &req.client_id)? {
@@ -438,6 +446,8 @@ async fn create_income(
 async fn list_income(State(s): State<AppState>, AuthDevice(device): AuthDevice) -> ApiResult<Json<Vec<QuickIncome>>> {
     Ok(Json(s.store.list_income(Some(&device.id), None)?))
 }
+
+const NEW_CATEGORY_PREFIX: &str = "new:";
 
 /* ---------- Projects ---------- */
 

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { CategoryLabel } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { findOrCreateCategory, isNewCategoryId, newCategoryName } from "@/lib/categories";
 import { formatDate } from "@/lib/dates";
 import { inboxOrEmpty, isTauri, mobile } from "@/lib/mobile";
 import { formatMoney } from "@/lib/money";
@@ -18,10 +19,12 @@ export function PhoneIncome() {
   const resolve = useMutation({
     mutationFn: async ({ draft, accept }: { draft: QuickIncome; accept: boolean }) => {
       if (accept) {
+        // A category typed on the phone is created here (or matched by name) on approval.
+        const categoryId = isNewCategoryId(draft.categoryId) ? (await findOrCreateCategory(newCategoryName(draft.categoryId), "income")).id : draft.categoryId;
         await api.createIncome({
           date: draft.date,
           source: draft.source,
-          categoryId: draft.categoryId,
+          categoryId,
           amountMinor: draft.amountMinor,
           currency: (["LKR", "USD", "EUR", "GBP", "INR"].includes(draft.currency) ? draft.currency : "LKR") as CurrencyCode,
           note: draft.note ?? undefined,
@@ -52,7 +55,14 @@ export function PhoneIncome() {
             <span className="w-[90px] text-muted-foreground num">{formatDate(d.date)}</span>
             <span className="min-w-[160px] flex-1 truncate font-medium">{d.source}</span>
             <span className="w-[170px]">
-              <CategoryLabel id={d.categoryId} />
+              {isNewCategoryId(d.categoryId) ? (
+                <span className="inline-flex min-w-0 items-center gap-2" title="Created when you approve">
+                  <span className="truncate">{newCategoryName(d.categoryId)}</span>
+                  <span className="rounded-full bg-brand-soft px-1.5 py-px text-[10px] font-medium text-brand">New</span>
+                </span>
+              ) : (
+                <CategoryLabel id={d.categoryId} />
+              )}
             </span>
             <span className="w-[140px] text-right font-medium text-success num">{formatMoney(d.amountMinor, d.currency as CurrencyCode)}</span>
             <span className="flex gap-1.5">

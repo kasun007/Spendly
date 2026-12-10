@@ -497,6 +497,17 @@ impl MobileController {
             .collect()
     }
 
+    /// What was read from each receipt (any stage), e.g. to recover line items of approved receipts.
+    pub fn receipts_extracted(&self, ids: &[String]) -> Result<std::collections::HashMap<String, ExtractedSummary>, String> {
+        let mut out = std::collections::HashMap::new();
+        for id in ids.iter().take(2000) {
+            if let Some(e) = self.state.store.get_receipt(id).map_err(|e| e.to_string())?.and_then(|r| r.summary.extracted) {
+                out.insert(id.clone(), e);
+            }
+        }
+        Ok(out)
+    }
+
     /// Original and enhanced image as data URLs for the desktop review screen.
     pub fn receipt_images(&self, id: &str) -> Result<(String, Option<String>), String> {
         let row = self.state.store.get_receipt(id).map_err(|e| e.to_string())?.ok_or("Receipt not found")?;

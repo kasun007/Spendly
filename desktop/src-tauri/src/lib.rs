@@ -71,6 +71,11 @@ fn mobile_inbox(c: Ctl<'_>) -> Result<Inbox, String> {
     c.inbox()
 }
 
+#[tauri::command]
+fn mobile_receipts_extracted(c: Ctl<'_>, ids: Vec<String>) -> Result<std::collections::HashMap<String, mobile::types::ExtractedSummary>, String> {
+    c.receipts_extracted(&ids)
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ReceiptImages {
@@ -357,6 +362,7 @@ pub fn run() {
             mobile_revoke,
             mobile_uploads,
             mobile_inbox,
+            mobile_receipts_extracted,
             mobile_receipt_images,
             mobile_resolve_receipt,
             mobile_reopen_receipt,

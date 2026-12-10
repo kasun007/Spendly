@@ -1,12 +1,12 @@
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Feather } from "@expo/vector-icons";
 import { useMemo, useState } from "react";
-import { Image, Platform, Pressable, View } from "react-native";
+import { Image, Platform, Pressable, TextInput, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import type { Category } from "../../../shared/src/mobile-api";
 import { formatDate, todayIso } from "../lib/core";
 import { radius, space, useColors } from "../lib/theme";
-import { Chip, T } from "./ui";
+import { Button, Chip, T } from "./ui";
 
 const iso = (d: Date) => todayIso(d);
 const fromIso = (s: string) => new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)));
@@ -50,6 +50,7 @@ export function CategoryPicker({
   value,
   onChange,
   usage,
+  onAdd,
   label = "Category",
 }: {
   categories: Category[];
@@ -58,8 +59,21 @@ export function CategoryPicker({
   /** How often each category was used on this phone, to put favourites first. */
   usage: Record<string, number>;
   label?: string;
+  /** Lets the user type a new category; returns the id to select, or null if the name was empty. */
+  onAdd?: (name: string) => string | null;
 }) {
+  const c = useColors();
   const [all, setAll] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  const submitNew = () => {
+    const id = onAdd?.(name);
+    if (!id) return;
+    onChange(id);
+    setAll(true);
+    setAdding(false);
+    setName("");
+  };
   const sorted = useMemo(() => [...categories].sort((a, b) => (usage[b.id] ?? 0) - (usage[a.id] ?? 0)), [categories, usage]);
   const top = sorted.slice(0, 5);
   const shown = all || sorted.length <= 6 ? sorted : top.some((c) => c.id === value) ? top : [...top, ...sorted.filter((c) => c.id === value)];
@@ -73,7 +87,40 @@ export function CategoryPicker({
           <Chip key={cat.id} label={cat.name} color={cat.color} selected={value === cat.id} onPress={() => onChange(cat.id)} />
         ))}
         {!all && sorted.length > shown.length && <Chip label={`More (${sorted.length - shown.length})`} selected={false} onPress={() => setAll(true)} />}
+        {onAdd && !adding && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add a new category"
+            onPress={() => setAdding(true)}
+            style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: space.md, minHeight: 40, borderRadius: 999, borderWidth: 1, borderStyle: "dashed", borderColor: c.brand }}
+          >
+            <Feather name="plus" size={15} color={c.brand} />
+            <T size={14} weight="500" color="brand">
+              New
+            </T>
+          </Pressable>
+        )}
       </View>
+      {adding && (
+        <View style={{ flexDirection: "row", gap: space.sm, alignItems: "center" }}>
+          <TextInput
+            autoFocus
+            value={name}
+            onChangeText={setName}
+            onSubmitEditing={submitNew}
+            returnKeyType="done"
+            maxLength={40}
+            placeholder="Category name, e.g. Rental income"
+            placeholderTextColor={c.textMuted}
+            accessibilityLabel="New category name"
+            style={{ flex: 1, minHeight: 44, borderWidth: 1, borderColor: c.brand, borderRadius: radius.md, paddingHorizontal: space.md, color: c.text, backgroundColor: c.card, fontSize: 15 }}
+          />
+          <Button title="Add" kind="brand" onPress={submitNew} disabled={!name.trim()} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Cancel" hitSlop={8} onPress={() => setAdding(false)}>
+            <Feather name="x" size={20} color={c.textMuted} />
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 }

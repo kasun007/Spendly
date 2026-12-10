@@ -21,7 +21,7 @@ import { convertToBase, formatMoney, parseMoney, toInputString } from "@/lib/mon
 import { isMobileQuickId } from "@/lib/mobile-inbox";
 import { useDeleteExpenses, useSaveExpense } from "@/lib/mutations";
 import { useCategories, useSettings, useVendors } from "@/lib/queries";
-import { PAYMENT_METHODS, type CurrencyCode, type ExpenseStatus, type PaymentMethod } from "@/lib/types";
+import { PAYMENT_METHODS, type CurrencyCode, type Expense, type ExpenseStatus, type PaymentMethod } from "@/lib/types";
 
 const CURRENCY_CODES: CurrencyCode[] = ["LKR", "USD", "EUR", "GBP", "INR"];
 import { cn } from "@/lib/utils";
@@ -63,6 +63,11 @@ export function ExpenseSheet() {
   const { data: settings } = useSettings();
   const discard = useDeleteExpenses();
   const fromPhone = !!editing && isMobileQuickId(editing.id) && editing.status === "draft";
+  // Item names corrected in this sheet, saved with the expense.
+  const [items, setItems] = useState<Expense["items"]>(undefined);
+  useEffect(() => {
+    if (expenseSheet.open) setItems(editing?.items);
+  }, [expenseSheet.open, editing]);
 
   const form = useForm<FormValues>({ resolver: zodResolver(schema), mode: "onTouched" });
   const { register, handleSubmit, control, reset, formState, setValue, getFieldState } = form;
@@ -161,8 +166,18 @@ export function ExpenseSheet() {
         note: v.note || undefined,
         receiptId: editing?.receiptId,
         recurring: editing?.recurring ?? repeat !== "never",
+        ...(items ? { items } : {}),
       },
     });
+    // Renamed items: use the new names on other bills with the same item and on later receipts.
+    const renames = (editing?.items ?? []).flatMap((it, i) => (items?.[i] && items[i].name !== it.name ? [{ from: it.name, to: items[i].name }] : []));
+    if (editing && renames.length) {
+      const others = await api.renameItems(renames, editing.id);
+      await qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "settings" });
+      toast(`Renamed ${renames.length} item${renames.length === 1 ? "" : "s"}`, {
+        description: others ? `Also updated on ${others} other bill${others === 1 ? "" : "s"}, and used for future receipts.` : "Future receipts with the same item will use the new name.",
+      });
+    }
     if (!editing && repeat !== "never") {
       // Anything already due (an older start date) becomes a draft straight away.
       const created = await api.runRecurring();
@@ -201,7 +216,14 @@ export function ExpenseSheet() {
           className="flex flex-1 flex-col gap-4 overflow-y-auto px-6 py-5"
           noValidate
         >
-          {editing?.items?.length ? <ItemsPanel items={editing.items} totalMinor={editing.amountMinor} currency={editing.currency} /> : null}
+          {items?.length && editing ? (
+            <ItemsPanel
+              items={items}
+              totalMinor={editing.amountMinor}
+              currency={editing.currency}
+              onRename={fromPhone ? undefined : (i, name) => setItems((cur) => cur?.map((it, j) => (j === i ? { ...it, name } : it)))}
+            />
+          ) : null}
 
           <Field label="Amount" htmlFor="amount" error={err.amount?.message}>
             <div className="flex items-center gap-2">

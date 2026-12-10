@@ -2,7 +2,7 @@ import { format, startOfMonth, subMonths } from "date-fns";
 import type { Api } from "./api";
 import { fromISO, inRange, previousRange, toISO } from "./dates";
 import { sumMinor } from "./money";
-import { buildBudgetMonth, buildReport, categoryStats, dueOccurrences, vendorStats } from "./analytics";
+import { applyItemNames, buildBudgetMonth, buildReport, categoryStats, dueOccurrences, itemKey, vendorStats } from "./analytics";
 import { LEDGER_FIRST_NUMBER, ledger, mergeSaved, type LedgerKind, type Tombstone } from "./ledger";
 import { inboxOrEmpty, isTauri, mobile, projectKey } from "./mobile";
 import { sampleDataOn } from "./sample-data";
@@ -104,6 +104,16 @@ export async function initMockApi(): Promise<void> {
   }
 }
 
+const ITEM_NAMES_KEY = "spendly.itemNames";
+/** Item names the user corrected, keyed by the normalised name as read from receipts. */
+function itemNames(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(ITEM_NAMES_KEY) ?? "{}") as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
 /**
  * Expenses approved before line items were kept get them back from the receipt the desktop still
  * has on file. Runs once per expense; never blocks start-up.
@@ -118,7 +128,7 @@ async function backfillReceiptItems(): Promise<void> {
       const items = (found[mobileReceiptKey(e.receiptId!)]?.items ?? [])
         .filter((i) => i.name.trim())
         .map((i) => ({ name: i.name.trim(), qtyMilli: i.qtyMilli, unitMinor: i.unitMinor, totalMinor: i.totalMinor }));
-      if (items.length) updated.push({ ...e, items });
+      if (items.length) updated.push({ ...e, items: applyItemNames(items, itemNames()) });
     }
     if (!updated.length) return;
     await persistSaved(updated);
@@ -289,7 +299,12 @@ async function expenseFromReceipt(id: string, data: ReceiptApproval, status: Exp
     needsReview: status === "draft",
     ...(origin ? { origin } : {}),
     ...(data.items.length
-      ? { items: data.items.filter((i) => i.name.trim()).map((i) => ({ name: i.name.trim(), qtyMilli: i.qtyMilli, unitMinor: i.unitMinor, totalMinor: i.totalMinor })) }
+      ? {
+          items: applyItemNames(
+            data.items.filter((i) => i.name.trim()).map((i) => ({ name: i.name.trim(), qtyMilli: i.qtyMilli, unitMinor: i.unitMinor, totalMinor: i.totalMinor })),
+            itemNames(),
+          ),
+        }
       : {}),
   };
   await persist([expense]);
@@ -363,6 +378,28 @@ export const mockApi: Api = {
 
   async categoryStats() {
     return delay(categoryStats(liveExpenses(), income, now), 80);
+  },
+
+  async renameItems(renames, exceptId) {
+    const map: Record<string, string> = {};
+    for (const r of renames) {
+      const to = r.to.trim().replace(/\s+/g, " ");
+      if (to && itemKey(r.from) !== itemKey(to)) map[itemKey(r.from)] = to;
+    }
+    if (!Object.keys(map).length) return 0;
+    // Remember for later receipts; earlier corrections that pointed at an old name follow along.
+    const names = itemNames();
+    for (const [k, v] of Object.entries(names)) if (map[itemKey(v)]) names[k] = map[itemKey(v)];
+    localStorage.setItem(ITEM_NAMES_KEY, JSON.stringify({ ...names, ...map }));
+    const changed = expenses
+      .filter((e) => e.id !== exceptId && e.items?.some((i) => map[itemKey(i.name)]))
+      .map((e) => ({ ...e, items: applyItemNames(e.items!, map) }));
+    if (changed.length) {
+      await persistSaved(changed);
+      const byId = new Map(changed.map((e) => [e.id, e]));
+      expenses = expenses.map((e) => byId.get(e.id) ?? e);
+    }
+    return delay(changed.length, 0);
   },
 
   async createCategory(input) {

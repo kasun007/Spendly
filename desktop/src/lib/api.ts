@@ -35,6 +35,11 @@ export interface Api {
   setSettings(patch: Partial<AppSettings>): Promise<AppSettings>;
 
   listCategories(): Promise<Category[]>;
+  /**
+   * Rename items on every expense that has an item with the same (normalised) name, and remember
+   * the new names for receipts approved later. Returns how many other expenses changed.
+   */
+  renameItems(renames: { from: string; to: string }[], exceptId?: string): Promise<number>;
   categoryStats(): Promise<CategoryStat[]>;
   createCategory(input: CategoryInput): Promise<Category>;
   /** Rename, recolour or archive. Archived categories stay on past records but can't be picked for new ones. */

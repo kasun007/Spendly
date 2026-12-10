@@ -371,3 +371,11 @@ export function itemPriceHistory(expenses: Expense[]): ItemPriceSeries[] {
   }
   return out.sort((a, b) => Math.abs(b.changePct ?? 0) - Math.abs(a.changePct ?? 0) || a.name.localeCompare(b.name));
 }
+
+/** Apply remembered item renames (keyed by normalised original name) to a list of items. */
+export function applyItemNames<T extends { name: string }>(items: T[], names: Record<string, string>): T[] {
+  return items.map((it) => {
+    const to = names[itemKey(it.name)];
+    return to && to !== it.name ? { ...it, name: to } : it;
+  });
+}

@@ -1,5 +1,6 @@
 {
   "name": "spendly-monorepo",
+  "version": "0.1.0",
   "private": true,
   "license": "GPL-3.0-or-later",
   "description": "Spendly: desktop (Tauri) + mobile companion (Expo). Each app has its own install; see README.",
@@ -9,6 +10,12 @@
     "desktop:test": "npm --prefix desktop test && cargo test --manifest-path desktop/src-tauri/Cargo.toml",
     "mobile:install": "npm --prefix mobile install",
     "mobile:start": "npm --prefix mobile start",
-    "mobile:typecheck": "npm --prefix mobile run typecheck"
+    "mobile:typecheck": "npm --prefix mobile run typecheck",
+    "release": "node scripts/release/release.mjs",
+    "release:dry-run": "node scripts/release/release.mjs --dry-run",
+    "release:test": "node --test scripts/release/"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^1.20.0"
   }
 }

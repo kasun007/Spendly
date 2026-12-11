@@ -258,6 +258,57 @@ npm test
 
 From the repository root, `npm run desktop:test` and `npm run mobile:typecheck` run the same checks.
 
+### Releasing a new version
+
+Releases are automated by [`scripts/release/release.mjs`](scripts/release/release.mjs). One command:
+
+1. finds the commits since the last release tag (`vX.Y.Z`);
+2. asks **Claude** (`claude-opus-5-5`) to choose the [semantic version](https://semver.org/) bump
+   (major / minor / patch) and write a user-friendly changelog entry;
+3. sets the new version in every place it's stored: the `package.json` and `package-lock.json`
+   files, `tauri.conf.json`, `Cargo.toml` / `Cargo.lock`, and `mobile/app.json` (whose Android
+   `versionCode` also goes up, so the new APK installs over the old one);
+4. adds the entry to the top of [`CHANGELOG.md`](CHANGELOG.md);
+5. commits `chore(release): vX.Y.Z` and creates the annotated tag `vX.Y.Z`;
+6. optionally pushes and publishes a GitHub Release with the notes.
+
+**One-time setup**
+
+```bash
+npm install                          # in the repository root: installs the Anthropic SDK
+export ANTHROPIC_API_KEY=sk-ant-...  # your key from https://platform.claude.com
+```
+
+**Make a release** (from an up-to-date `main` with no uncommitted changes):
+
+```bash
+npm run release:dry-run              # preview the version and changelog; changes nothing
+npm run release                      # bump, changelog, commit and tag (local only)
+npm run release -- --push --github-release   # …and push it and publish the GitHub Release
+```
+
+| Option | What it does |
+|---|---|
+| `--dry-run` | Show the version and changelog entry without changing anything |
+| `--bump patch\|minor\|major` | Choose the bump yourself instead of Claude |
+| `--no-ai` | Don't call Claude: decide from [Conventional Commits](https://www.conventionalcommits.org/) prefixes (`feat:`, `fix:`, `BREAKING CHANGE`) |
+| `--allow-major` | Allow going from 0.x to 1.0.0 (before 1.0, a breaking change bumps the minor version) |
+| `--push` / `--github-release` | Push the commit and tag / also publish a GitHub Release (uses the `gh` CLI) |
+
+**From GitHub, with one click:** add your key as the repository secret `ANTHROPIC_API_KEY`
+(**Settings › Secrets and variables › Actions**), then go to **Actions › Release › Run workflow**. Pick
+*auto* to let Claude decide the bump, and tick *Dry run* first if you want a preview.
+
+**Good to know**
+
+- The first release keeps the current version (0.1.0) and lists everything so far; later releases bump it.
+- If anything fails part-way (for example the commit), the script restores every file and removes its
+  commit, so nothing is half-released.
+- Only commit messages and the list of changed files are sent to Claude, never the code or your data.
+- Build the installers for the new version afterwards (see [Build the installers](#build-the-installers))
+  and attach them to the GitHub Release with `gh release upload vX.Y.Z <file>`.
+- Check the release logic with `npm run release:test`.
+
 ## Project structure and docs
 
 | Folder | What | Stack |

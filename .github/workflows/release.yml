@@ -1,0 +1,63 @@
+# One-click release: Actions › Release › Run workflow.
+# Claude picks the version and writes the changelog; the workflow commits, tags, pushes and
+# publishes a GitHub Release. Needs the repository secret ANTHROPIC_API_KEY
+# (Settings › Secrets and variables › Actions). Without it, choose "Use commit-message rules".
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version bump (auto = let Claude decide)"
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+      ai:
+        description: "Write the changelog with Claude (off = commit-message rules)"
+        type: boolean
+        default: true
+      dry_run:
+        description: "Dry run: show the version and changelog only"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # commit, tag and create the GitHub Release
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the full history and tags, to find the last release
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install the release tooling
+        run: npm ci --no-audit --no-fund
+
+      - name: Check the release logic
+        run: npm run release:test
+
+      - name: Release
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          BUMP: ${{ inputs.bump }}
+          AI: ${{ inputs.ai }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          args=()
+          [ "$BUMP" != "auto" ] && args+=(--bump "$BUMP")
+          [ "$AI" != "true" ] && args+=(--no-ai)
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); else args+=(--push --github-release); fi
+          node scripts/release/release.mjs --branch "${GITHUB_REF_NAME}" "${args[@]}"

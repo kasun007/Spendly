@@ -13,8 +13,9 @@
     "mobile:typecheck": "npm --prefix mobile run typecheck",
     "release": "node scripts/release/release.mjs",
     "release:dry-run": "node scripts/release/release.mjs --dry-run",
-    "release:test": "node --test scripts/release/",
-    "about:sync": "node scripts/github-about.mjs"
+    "release:test": "node --test scripts/release/ scripts/homebrew/",
+    "about:sync": "node scripts/github-about.mjs",
+    "brew:publish": "node scripts/homebrew/publish.mjs"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^1.20.0"

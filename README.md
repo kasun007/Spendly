@@ -63,6 +63,21 @@ Spendly keeps all your financial records on **your own computer**. The phone app
 
 **You need:** a Mac with a recent version of macOS (developed and tested on macOS 27). The installer is universal, so it runs natively on both Apple silicon and Intel Macs.
 
+### Easiest: with Homebrew
+
+If you use [Homebrew](https://brew.sh), add the Spendly tap and install:
+
+```bash
+brew tap kasun007/spendly
+brew install --cask spendly
+```
+
+Then do step 3 below once (macOS asks you to confirm an app that isn't from the App Store) and
+continue with step 4. Later versions: `brew upgrade --cask spendly`. Remove it with
+`brew uninstall --cask spendly`; your records stay unless you add `--zap`, which also deletes them.
+
+### Or: download the installer
+
 1. **Get the installer** `Spendly_0.1.0_universal.dmg`:
    - from the project's GitHub **Releases** page, if one has been published, or
    - by building it yourself (see [Build the installers](#build-the-installers)). It's created in
@@ -167,6 +182,10 @@ never the photo, and only after you turn it on. The key is stored in the macOS K
   your fingerprint, face or PIN (**Profile › Lock Spendly**).
 
 ## Updating
+
+**Installed with Homebrew?** Run `brew upgrade --cask spendly`. Then update the phone app as below.
+
+**Built it yourself?**
 
 1. Pull the latest code: `git pull`
 2. Rebuild the installers (see [Build the installers](#build-the-installers)).
@@ -307,6 +326,10 @@ npm run release -- --push --github-release   # …and push it and publish the Gi
 - Only commit messages and the list of changed files are sent to Claude, never the code or your data.
 - Build the installers for the new version afterwards (see [Build the installers](#build-the-installers))
   and attach them to the GitHub Release with `gh release upload vX.Y.Z <file>`.
+- Publish the Mac app to Homebrew with `npm run brew:publish`. It uploads the DMG to the release
+  (if it isn't there yet), takes the checksum of the copy GitHub serves, and updates
+  `Casks/spendly.rb` in the tap repository [kasun007/homebrew-spendly](https://github.com/kasun007/homebrew-spendly).
+  Add `--dry-run` to preview the cask. The first time, `--create-tap` creates that repository.
 - Check the release logic with `npm run release:test`.
 
 ## Project structure and docs

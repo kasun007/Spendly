@@ -482,12 +482,14 @@ async fn list_projects(State(s): State<AppState>, AuthDevice(device): AuthDevice
 /* ---------- Summary ---------- */
 
 async fn summary(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<Json<super::summary::SummaryResponse>> {
-    let expenses = match &s.ledger {
-        Some(l) => l.list("expense").map_err(ApiError::Internal)?,
-        None => Vec::new(),
+    let (expenses, income) = match &s.ledger {
+        Some(l) => (l.list("expense").map_err(ApiError::Internal)?, l.list("income").map_err(ApiError::Internal)?),
+        None => (Vec::new(), Vec::new()),
     };
     let today = chrono::Local::now().date_naive();
-    Ok(Json(super::summary::build_summary(&expenses, today, "LKR")))
+    let mut out = super::summary::build_summary(&expenses, today, "LKR");
+    out.income = super::summary::income_summary(&expenses, &income, today);
+    Ok(Json(out))
 }
 
 async fn budgets(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<Json<Vec<super::summary::BudgetUse>>> {

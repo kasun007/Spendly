@@ -10,12 +10,13 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { CategoryPicker, DateField } from "../components/form";
-import { Button, Chip, Field, Notice } from "../components/ui";
+import { AmountInput, CategoryPicker, DateField } from "../components/form";
+import { GradientButton, Segmented } from "../components/premium";
+import { Chip, Field, Notice } from "../components/ui";
 import { formatAmount, formatMoney, parseMoney, todayIso } from "../lib/core";
 import { useConnection } from "../lib/connection";
 import { useQueue } from "../lib/queue";
-import { space, useColors } from "../lib/theme";
+import { gradients, space, useColors } from "../lib/theme";
 import type { RootScreen } from "../navigation";
 
 /** Record money coming in. It becomes an income draft on the desktop, approved in Income. */
@@ -47,7 +48,7 @@ export function AddIncomeScreen({
   const custom = useCustomIncomeCategories(desktopIncomeCategories, c.violet);
   const incomeCategories = custom.categories;
   const [amount, setAmount] = useState(
-    editing ? formatAmount(editing.amountMinor).replace(/,/g, "") : "",
+    editing ? formatAmount(editing.amountMinor).replace(/,/g, "") : (route.params?.amount ?? ""),
   );
   const [source, setSource] = useState(editing?.source ?? "");
   const [date, setDate] = useState(editing?.date ?? todayIso());
@@ -137,21 +138,20 @@ export function AddIncomeScreen({
               ? "You can change this until it's sent to your desktop."
               : "Income from the phone is approved on the desktop before it counts."}
           </Notice>
-          <Field
-            label="Amount (LKR)"
-            value={amount}
-            onChangeText={setAmount}
-            keyboardType="decimal-pad"
-            placeholder="0.00"
-            autoFocus={!editing}
-            error={touched ? errors.amount : null}
-            style={{
-              fontSize: 32,
-              fontWeight: "600",
-              textAlign: "right",
-              minHeight: 68,
-            }}
-          />
+          {!editing && (
+            <Segmented
+              value="income"
+              tone={c.green}
+              onChange={(k) => {
+                if (k === "expense") navigation.replace("QuickExpense", { amount });
+              }}
+              options={[
+                { key: "expense", label: "Expense", icon: "arrow-up-right" },
+                { key: "income", label: "Income", icon: "arrow-down-left" },
+              ]}
+            />
+          )}
+          <AmountInput value={amount} onChange={setAmount} kind="income" autoFocus={!editing} error={touched ? errors.amount : null} />
           <View style={{ gap: space.sm }}>
             <Field
               label="From"
@@ -196,19 +196,16 @@ export function AddIncomeScreen({
             maxLength={500}
             placeholder="Invoice number, project…"
           />
-          <Button
-            title={
-              editing
-                ? "Save changes"
-                : conn.phase === "online"
-                  ? "Send for approval"
-                  : "Save and send later"
-            }
+
+        </ScrollView>
+        <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.md, backgroundColor: c.surface }}>
+          <GradientButton
+            title={editing ? "Save changes" : conn.phase === "online" ? "Send for approval" : "Save and send later"}
             icon={editing ? "check" : "send"}
-            kind="brand"
+            colors={gradients(c).income}
             onPress={() => void submit()}
           />
-        </ScrollView>
+        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

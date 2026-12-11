@@ -255,6 +255,19 @@ export interface SummaryResponse {
   months: SummaryPoint[];
   /** Saved expenses on the desktop the figures are based on. */
   expenseCount: number;
+  /** Income and balance figures; missing from older desktop versions. */
+  income?: IncomeSummary;
+}
+
+export interface IncomeSummary {
+  monthMinor: number;
+  previousMonthMinor: number;
+  /** Same 6 months as `SummaryResponse.months`. */
+  months: SummaryPoint[];
+  /** All-time totals, for the overall balance. */
+  totalMinor: number;
+  expenseTotalMinor: number;
+  categories: CategoryTotal[];
 }
 
 /* ---------- The desktop's data (GET /api/v1/desktop-data) ---------- */
@@ -288,6 +301,17 @@ export interface DesktopData {
   recent: DesktopExpense[];
   linked: LinkedRecord[];
   numbers: string[];
+  /** Missing from older desktop versions. */
+  recentIncome?: DesktopIncome[];
+}
+
+export interface DesktopIncome {
+  id: string;
+  date: string;
+  source: string;
+  amountMinor: number;
+  currency: string;
+  categoryId: string;
 }
 
 /* ---------- Reference data ---------- */

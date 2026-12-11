@@ -1,17 +1,19 @@
 import type { IconName } from "../components/ui";
 
-/** A recognisable icon for a category, picked from its name. */
+/** A recognisable icon for a category, picked from its name (first match wins). */
 const RULES: [RegExp, IconName][] = [
+  [/health|medic|pharm|doctor|hospital/i, "heart"],
   [/food|grocer|meal|restaurant|caf|dining/i, "coffee"],
-  [/transport|taxi|fuel|petrol|car|travel/i, "navigation"],
-  [/util|power|electric|water|gas|internet|phone/i, "zap"],
-  [/health|medic|pharm|doctor/i, "heart"],
+  [/fuel|petrol|diesel|gas station/i, "droplet"],
+  [/transport|taxi|\bcar\b|bus|train|ride/i, "navigation"],
+  [/travel|trip|flight|hotel/i, "map"],
+  [/util|power|electric|water|internet|phone/i, "zap"],
   [/office|supplies|stationery/i, "briefcase"],
-  [/rent|home|house/i, "home"],
-  [/software|subscript|cloud|app/i, "monitor"],
+  [/rent|home|house|housing/i, "home"],
+  [/software|subscript|cloud|\bapp/i, "monitor"],
   [/entertain|movie|fun|leisure/i, "film"],
   [/shop|cloth/i, "shopping-bag"],
-  [/educat|course|book|train/i, "book-open"],
+  [/educat|course|book|school|tuition/i, "book-open"],
   [/salary|income|client|retainer|freelance|consult/i, "trending-up"],
   [/bank|fee|tax/i, "percent"],
   [/gift|donat/i, "gift"],

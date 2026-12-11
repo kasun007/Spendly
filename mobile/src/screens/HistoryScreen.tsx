@@ -7,7 +7,7 @@ import { formatDate, formatMoney, isEditable, payeeLabel, todayIso } from "../li
 import { useConnection } from "../lib/connection";
 import { useQueue } from "../lib/queue";
 import { space, useColors } from "../lib/theme";
-import type { TabScreen } from "../navigation";
+import type { RootScreen } from "../navigation";
 
 type Filter = "all" | "receipt" | "expense" | "income";
 const FILTERS: { key: Filter; label: string }[] = [
@@ -33,7 +33,7 @@ type Entry =
   | { kind: "expense" | "income"; key: string; id: string; at: string; title: string; amount: number; currency: string; status: string; number: string | null; day: string; editId: string | null; project: boolean; photo: boolean; edited?: boolean };
 
 /** Screen 9: everything this phone has sent, grouped by day, with its status on the desktop. */
-export function HistoryScreen({ navigation }: TabScreen<"History">) {
+export function HistoryScreen({ navigation }: RootScreen<"PhoneHistory">) {
   const c = useColors();
   const conn = useConnection();
   const { items: queued } = useQueue();

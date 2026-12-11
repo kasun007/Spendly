@@ -5,7 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import type { ReceiptStage } from "../../../shared/src/mobile-api";
 import type { QueueState } from "../lib/core";
 import type { Phase } from "../lib/connection";
-import { accentSoft, font, radius, space, useColors, type Accent, type Colors } from "../lib/theme";
+import { accentSoft, elevation, font, radius, space, useColors, type Accent, type Colors } from "../lib/theme";
 
 export type IconName = ComponentProps<typeof Feather>["name"];
 
@@ -44,7 +44,7 @@ export function T({
 
 export function Card({ children, style, onPress, accessibilityLabel }: { children: ReactNode; style?: ViewStyle; onPress?: () => void; accessibilityLabel?: string }) {
   const c = useColors();
-  const base: ViewStyle = { backgroundColor: c.card, borderColor: c.border, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.lg, padding: space.lg, gap: space.sm };
+  const base: ViewStyle = { backgroundColor: c.card, borderColor: c.border, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.lg, padding: space.lg, gap: space.sm, ...elevation(c, 1) };
   if (!onPress) return <View style={[base, style]}>{children}</View>;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} onPress={onPress} style={({ pressed }) => [base, pressed && { opacity: 0.7 }, style]}>
@@ -83,9 +83,9 @@ export function Button({
       onPress={onPress}
       style={({ pressed }) => [
         {
-          minHeight: 48,
-          borderRadius: radius.md,
-          paddingHorizontal: space.lg,
+          minHeight: 50,
+          borderRadius: 999,
+          paddingHorizontal: space.xl,
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "center",
@@ -122,9 +122,9 @@ export function Field({ label, error, hint, ...props }: TextInputProps & { label
             borderColor: error ? c.destructive : c.border,
             backgroundColor: c.card,
             borderRadius: radius.md,
-            paddingHorizontal: space.md,
+            paddingHorizontal: space.lg,
             color: c.text,
-            fontSize: font.body,
+            fontSize: 16,
           },
           props.multiline && { minHeight: 84, paddingTop: space.md, textAlignVertical: "top" },
           props.style,
@@ -157,7 +157,7 @@ export function Chip({ label, selected, onPress, color }: { label: string; selec
         paddingHorizontal: space.md,
         minHeight: 40,
         borderRadius: 999,
-        borderWidth: 1,
+        borderWidth: 1.5,
         borderColor: selected ? c.brand : c.border,
         backgroundColor: selected ? c.brandSoft : c.card,
       }}
@@ -194,7 +194,7 @@ export function Badge({ label, tone }: { label: string; tone: "neutral" | "brand
     brand: [c.brandSoft, c.brand],
     warning: [c.warningSoft, c.warning],
     success: [c.successSoft, c.success],
-    danger: [c.muted, c.destructive],
+    danger: [c.destructiveSoft, c.destructive],
   } as const;
   const [bg, fg] = map[tone];
   return (

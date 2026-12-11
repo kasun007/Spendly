@@ -1,13 +1,14 @@
 import { FlatList, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Badge, Button, Card, EmptyState, Fab, IconBubble, ProgressBar, Row, T } from "../components/ui";
+import { GradientFab } from "../components/premium";
+import { Badge, Button, Card, EmptyState, IconBubble, ProgressBar, Row, T } from "../components/ui";
 import { formatMoney } from "../lib/core";
 import { useProjects } from "../lib/projects";
 import { space, useColors } from "../lib/theme";
-import type { TabScreen } from "../navigation";
+import type { RootScreen } from "../navigation";
 
 /** Projects on this phone: a trip, a renovation, an event. Expenses are added offline and pushed to the desktop. */
-export function ProjectsScreen({ navigation }: TabScreen<"Projects">) {
+export function ProjectsScreen({ navigation }: RootScreen<"Projects">) {
   const c = useColors();
   const { projects, totalsOf, canPush } = useProjects();
 
@@ -65,7 +66,7 @@ export function ProjectsScreen({ navigation }: TabScreen<"Projects">) {
           );
         }}
       />
-      {projects.length > 0 && <Fab label="New project" icon="folder-plus" onPress={() => navigation.navigate("ProjectForm", {})} />}
+      {projects.length > 0 && <GradientFab label="New project" icon="folder-plus" onPress={() => navigation.navigate("ProjectForm", {})} />}
     </SafeAreaView>
   );
 }

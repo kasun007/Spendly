@@ -10,7 +10,8 @@ export function Ring({ value, size = 76, label }: { value: number; size?: number
   const r = (size - stroke) / 2;
   const circ = 2 * Math.PI * r;
   const shown = Math.max(0, Math.min(1, value));
-  const color = value > 1 ? c.destructive : value >= 0.9 ? c.warning : c.brand;
+  // Same meaning as the budget bars: on track, close to the limit, over.
+  const color = value > 1 ? c.coral : value >= 0.85 ? c.amber : c.green;
   return (
     <View accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{ min: 0, max: 100, now: Math.round(value * 100) }} style={{ width: size, height: size }}>
       <Svg width={size} height={size}>
@@ -28,7 +29,7 @@ export function Ring({ value, size = 76, label }: { value: number; size?: number
         />
       </Svg>
       <View style={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center" }}>
-        <T size={15} weight="600" style={{ fontVariant: [] }}>
+        <T size={size < 70 ? 12 : 16} weight="700" style={{ fontVariant: [] }}>
           {`${Math.round(value * 100)}%`}
         </T>
       </View>

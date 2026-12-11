@@ -15,15 +15,16 @@ import {
   PAYMENT_METHODS,
   type PaymentMethod,
 } from "../../../shared/src/mobile-api";
-import { CategoryPicker, DateField, PhotoField } from "../components/form";
-import { Button, Chip, Field, Notice, T } from "../components/ui";
+import { AmountInput, CategoryPicker, DateField, PhotoField } from "../components/form";
+import { GradientButton, Segmented } from "../components/premium";
+import { Chip, Field, Notice, T } from "../components/ui";
 import { formatAmount, formatMoney, parseMoney, payeeLabel, todayIso } from "../lib/core";
 import { useConnection } from "../lib/connection";
 import { persistPhoto } from "../lib/photos";
 import { useProjects } from "../lib/projects";
 import { useQueue } from "../lib/queue";
 import { useBudgets, useTemplates } from "../lib/summary";
-import { space, useColors } from "../lib/theme";
+import { gradients, space, useColors } from "../lib/theme";
 import type { RootScreen } from "../navigation";
 
 /**
@@ -72,7 +73,9 @@ export function QuickExpenseScreen({
   }, [navigation, project, editing]);
 
   const [amount, setAmount] = useState(
-    editing ? formatAmount(editing.amountMinor).replace(/,/g, "") : "",
+    editing
+      ? formatAmount(editing.amountMinor).replace(/,/g, "")
+      : (route.params?.amount ?? ""),
   );
   const [vendor, setVendor] = useState(editing?.vendor ?? "");
   const [date, setDate] = useState(editing?.date ?? todayIso());
@@ -253,20 +256,26 @@ export function QuickExpenseScreen({
             </View>
           )}
 
-          <Field
-            label="Amount (LKR)"
+          {!editing && !project && (
+            <Segmented
+              value="expense"
+              tone={c.coral}
+              onChange={(k) => {
+                if (k === "income") navigation.replace("AddIncome", { amount });
+              }}
+              options={[
+                { key: "expense", label: "Expense", icon: "arrow-up-right" },
+                { key: "income", label: "Income", icon: "arrow-down-left" },
+              ]}
+            />
+          )}
+
+          <AmountInput
             value={amount}
-            onChangeText={setAmount}
-            keyboardType="decimal-pad"
-            placeholder="0.00"
+            onChange={setAmount}
+            kind="expense"
             autoFocus={!editing}
             error={touched ? errors.amount : null}
-            style={{
-              fontSize: 32,
-              fontWeight: "600",
-              textAlign: "right",
-              minHeight: 68,
-            }}
           />
 
           <View style={{ gap: space.sm }}>
@@ -360,7 +369,10 @@ export function QuickExpenseScreen({
             maxLength={500}
           />
 
-          <Button
+
+        </ScrollView>
+        <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.md, backgroundColor: c.surface }}>
+          <GradientButton
             title={
               editing
                 ? "Save changes"
@@ -371,11 +383,11 @@ export function QuickExpenseScreen({
                     : "Save and send later"
             }
             icon={editing ? "check" : project ? "folder-plus" : "send"}
-            kind="brand"
+            colors={gradients(c).expense}
             loading={saving}
             onPress={() => void submit()}
           />
-        </ScrollView>
+        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

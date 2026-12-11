@@ -4,9 +4,9 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
 export type TabParamList = {
   Home: undefined;
-  Spending: undefined;
-  Projects: undefined;
-  History: undefined;
+  Transactions: undefined;
+  Budgets: undefined;
+  Reports: undefined;
   Settings: undefined;
 };
 
@@ -19,11 +19,15 @@ export type RootStackParamList = {
   ProcessingStatus: { uploadId?: string; receiptId?: string };
   /** With a projectId the expense is added to that project (kept on the phone until pushed). */
   /** projectId: add to that project (kept on the phone until pushed). editId: change a queued expense or an unsent project expense. */
-  QuickExpense: { projectId?: string; editId?: string } | undefined;
-  AddIncome: { editId?: string } | undefined;
+  QuickExpense: { projectId?: string; editId?: string; amount?: string } | undefined;
+  AddIncome: { editId?: string; amount?: string } | undefined;
   Queue: undefined;
   Project: { clientId: string };
   ProjectForm: { clientId?: string };
+  Projects: undefined;
+  Categories: undefined;
+  /** Everything sent from this phone, with its status on the desktop. */
+  PhoneHistory: undefined;
 };
 
 export type RootScreen<K extends keyof RootStackParamList> = NativeStackScreenProps<RootStackParamList, K>;

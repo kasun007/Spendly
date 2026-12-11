@@ -50,6 +50,50 @@ pub struct SummaryResponse {
     pub months: Vec<Point>,
     /// How many saved expenses the figures are based on (0 = nothing approved yet).
     pub expense_count: usize,
+    /// Income and balance figures (added later; older phones ignore it).
+    #[serde(default)]
+    pub income: IncomeSummary,
+}
+
+/// Income next to spending, for balance, savings and income-vs-expense charts on the phone.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct IncomeSummary {
+    /// Income this month so far, and over the same days last month.
+    pub month_minor: i64,
+    pub previous_month_minor: i64,
+    /// Oldest first, the same 6 months as `SummaryResponse::months`.
+    pub months: Vec<Point>,
+    /// All-time totals, for the overall balance.
+    pub total_minor: i64,
+    pub expense_total_minor: i64,
+    /// Income this month by category, largest first (top 5).
+    pub categories: Vec<CategoryTotal>,
+}
+
+/// Income figures from the saved income records (deleted ones excluded), lined up with the
+/// expense summary's months.
+pub fn income_summary(expenses: &[Value], income: &[Value], today: NaiveDate) -> IncomeSummary {
+    let inc = rows(&income.iter().filter(|i| i.get("deleted").is_none()).cloned().collect::<Vec<_>>());
+    let exp = rows(expenses);
+    let this_month = month_start(today);
+    let last_month = months_back(today, 1);
+    let months = (0..6)
+        .rev()
+        .map(|i| {
+            let start = months_back(today, i);
+            let end = months_back(today, i.saturating_sub(1)).pred_opt().filter(|_| i > 0).unwrap_or(today);
+            Point { start: start.to_string(), total_minor: sum(&inc, start, end).0 }
+        })
+        .collect();
+    IncomeSummary {
+        month_minor: sum(&inc, this_month, today).0,
+        previous_month_minor: sum(&inc, last_month, same_day_in(last_month, today.day())).0,
+        months,
+        total_minor: inc.iter().filter(|r| r.date <= today).map(|r| r.amount).sum(),
+        expense_total_minor: exp.iter().filter(|r| r.date <= today).map(|r| r.amount).sum(),
+        categories: categories(&inc, this_month, today),
+    }
 }
 
 struct Row {
@@ -154,6 +198,7 @@ pub fn build_summary(expenses: &[Value], today: NaiveDate, currency: &str) -> Su
         weeks,
         months,
         expense_count: rows.len(),
+        income: IncomeSummary::default(),
     }
 }
 
@@ -198,6 +243,20 @@ pub struct DesktopData {
     pub linked: Vec<LinkedRecord>,
     /// Every saved expense number, so the phone can tell an expense was deleted on the desktop.
     pub numbers: Vec<String>,
+    /// Recent income on the desktop, newest first (added later; older phones ignore it).
+    #[serde(default)]
+    pub recent_income: Vec<DesktopIncome>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopIncome {
+    pub id: String,
+    pub date: String,
+    pub source: String,
+    pub amount_minor: i64,
+    pub currency: String,
+    pub category_id: String,
 }
 
 fn str_of(v: &Value, k: &str) -> Option<String> {
@@ -258,7 +317,23 @@ pub fn desktop_data(expenses: &[Value], income: &[Value], device_id: &str, limit
         })
     }));
     let numbers = expenses.iter().filter_map(|e| str_of(e, "number")).collect();
-    DesktopData { recent, linked, numbers }
+    let mut recent_income: Vec<DesktopIncome> = income
+        .iter()
+        .filter(|i| i.get("deleted").is_none())
+        .filter_map(|i| {
+            Some(DesktopIncome {
+                id: str_of(i, "id")?,
+                date: str_of(i, "date")?,
+                source: str_of(i, "source").unwrap_or_default(),
+                amount_minor: i.get("amountMinor")?.as_i64()?,
+                currency: str_of(i, "currency").unwrap_or_else(|| "LKR".into()),
+                category_id: str_of(i, "categoryId").unwrap_or_default(),
+            })
+        })
+        .collect();
+    recent_income.sort_by(|a, b| b.date.cmp(&a.date).then(b.id.cmp(&a.id)));
+    recent_income.truncate(limit);
+    DesktopData { recent, linked, numbers, recent_income }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -405,5 +480,22 @@ mod tests {
         assert_eq!(s.expense_count, 0);
         assert_eq!(s.month.total_minor, 0);
         assert!(s.month.categories.is_empty());
+    }
+
+    #[test]
+    fn income_summary_totals_and_months() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 10).unwrap();
+        let inc = |d: &str, a: i64| serde_json::json!({ "id": d, "date": d, "amountMinor": a, "categoryId": "cat-client" });
+        let income = vec![inc("2026-12-03", 500), inc("2026-11-05", 300), inc("2026-11-20", 999), serde_json::json!({ "id": "x", "deleted": true })];
+        let expenses = vec![e("2026-12-01", 200, "cat-food"), e("2026-10-01", 100, "cat-food")];
+        let s = income_summary(&expenses, &income, today);
+        assert_eq!(s.month_minor, 500);
+        assert_eq!(s.previous_month_minor, 300); // 1–10 Nov only
+        assert_eq!(s.total_minor, 1799);
+        assert_eq!(s.expense_total_minor, 300);
+        assert_eq!(s.months.len(), 6);
+        assert_eq!(s.months.last().unwrap().total_minor, 500);
+        assert_eq!(s.months[4].total_minor, 1299);
+        assert_eq!(s.categories[0].category_id, "cat-client");
     }
 }

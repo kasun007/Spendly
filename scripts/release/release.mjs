@@ -59,6 +59,7 @@ Usage: npm run release -- [options]
   --allow-major        Allow 0.x → 1.0.0. Otherwise a breaking change before 1.0 bumps the minor version.
   --push               Push the release commit and tag to origin.
   --github-release     Also publish a GitHub Release with the notes (needs the gh CLI; implies --push).
+                       Pushing also syncs the GitHub About panel from .github/about.json.
   --branch <name>      Branch releases are made from (default: main).
   -h, --help           Show this help.
 
@@ -309,6 +310,16 @@ async function main() {
     const notesFile = path.join(dir, "notes.md");
     writeFileSync(notesFile, entry.split("\n").slice(2).join("\n")); // the heading is the release title
     execFileSync("gh", ["release", "create", tag, "--title", `Spendly ${tag}`, "--notes-file", notesFile, "--verify-tag"], { cwd: ROOT, stdio: "inherit" });
+  }
+
+  if (o.push) {
+    // Keep the GitHub "About" panel (description, website, topics) in step with .github/about.json.
+    step("Syncing the GitHub About panel");
+    try {
+      execFileSync("node", [path.join(ROOT, "scripts/github-about.mjs")], { cwd: ROOT, stdio: "inherit" });
+    } catch {
+      console.log("  ! Couldn't update the About panel (is `gh` logged in?). Run `npm run about:sync` later.");
+    }
   }
 
   console.log(`\n✓ Released ${tag}.${o.push ? "" : ` Push it with: git push origin ${o.branch} ${tag}`}`);

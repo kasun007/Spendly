@@ -1,0 +1,23 @@
+{
+  "description": "Private, offline-first expense tracker for macOS with an Android companion app: scan receipts, track spending and budgets, and sync over your own Wi-Fi. No cloud.",
+  "homepage": "https://github.com/kasun007/Spendly/releases/latest",
+  "topics": [
+    "expense-tracker",
+    "personal-finance",
+    "budgeting",
+    "money-management",
+    "receipt-scanner",
+    "ocr",
+    "offline-first",
+    "privacy",
+    "macos",
+    "android",
+    "tauri",
+    "rust",
+    "react",
+    "react-native",
+    "expo",
+    "typescript",
+    "sqlite"
+  ]
+}

@@ -1,43 +1,273 @@
-# Spendly
+<p align="center">
+  <img src="docs/brand/spendly-logo.png" alt="Spendly" width="260">
+</p>
 
-Offline-first expense tracker with receipt scanning.
+<p align="center"><b>A private, offline-first expense tracker for your Mac, with a phone companion for receipts on the go.</b></p>
 
-| Directory | What | Stack |
-|---|---|---|
-| [`desktop/`](desktop) | Main app and source of truth for financial records | Tauri v2, React, TypeScript, Rust |
-| [`mobile/`](mobile) | Companion app: capture receipts and quick expenses, send them to the desktop over Wi-Fi | React Native, Expo, TypeScript |
-| [`shared/`](shared) | API contract types and seed data used by both apps | TypeScript, JSON |
-| [`docs/`](docs) | Requirements, technical design, UI spec, mobile companion design | Markdown |
+Spendly keeps all your financial records on **your own computer**. The phone app captures receipts, expenses and income (even with no connection) and sends them to the desktop over your home or office **Wi-Fi**. Nothing goes through the internet or a cloud account.
 
-Each app has its own `node_modules` (no npm workspaces), so React Native and the desktop can use different React versions without conflicts.
+---
 
-## Docs
+## Contents
 
-- [Requirements](docs/requirements.md)
-- [Technical design](docs/design.md)
-- [UI design spec](docs/design-spec.md)
-- [Mobile companion design](docs/mobile-companion.md)
+1. [What you get](#what-you-get)
+2. [How it fits together](#how-it-fits-together)
+3. [Install the desktop app (macOS)](#1-install-the-desktop-app-macos)
+4. [Install the phone app (Android)](#2-install-the-phone-app-android)
+5. [iPhone](#iphone)
+6. [Connect the phone to the desktop](#3-connect-the-phone-to-the-desktop)
+7. [Optional: better receipt reading](#optional-better-receipt-reading)
+8. [Your data, backups and privacy](#your-data-backups-and-privacy)
+9. [Updating](#updating)
+10. [Troubleshooting](#troubleshooting)
+11. [For developers](#for-developers)
+12. [Project structure and docs](#project-structure-and-docs)
 
-## Desktop
+---
 
-Prerequisites: Node 20+, Rust (stable), and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS.
+## What you get
+
+**Desktop app (the main app, macOS)**
+
+- **Expenses**: add, edit, filter, group and export; coloured summary cards; optional vendor (for rent, fees…); repeat weekly or monthly; **saved expenses** you can add again in one click; foreign currency with your own exchange rate.
+- **Receipt scanner**: import a photo or PDF of a receipt; Spendly reads the shop, date, total, VAT and **each line item**; you check and approve. Item names can be corrected once and are remembered.
+- **Income**, **vendors**, **categories** (add your own, including income categories), **budgets** (overall and per category), **projects**.
+- **Reports**: monthly income vs expenses, spending by category and vendor, VAT by quarter, and **item prices over time**; export to CSV or PDF.
+- **Phone inbox**: everything sent from the phone waits for your approval before it counts.
+- Automatic daily backups, light and dark themes, keyboard shortcuts.
+
+**Phone app (Android)**
+
+- Home dashboard with your balance, this month's income and expenses, savings, budgets and charts.
+- Scan receipts with the camera, add expenses and income in a few taps, and keep project costs (a trip, a renovation) together.
+- Works **offline**: everything is queued on the phone and sent automatically when the desktop is reachable.
+- Transactions with search and filters, budgets, reports, categories, and notifications when the desktop approves something.
+
+## How it fits together
+
+```
+ ┌──────────────┐   same Wi-Fi (no internet)   ┌────────────────────────┐
+ │  Phone app   │  ──── receipts, expenses ──▶ │  Desktop app (Mac)     │
+ │  (capture)   │  ◀─── totals, budgets ────── │  your records live here│
+ └──────────────┘                              └────────────────────────┘
+```
+
+- The **desktop is the source of truth**. Your records are saved in a database on the Mac.
+- The phone keeps a queue. If the Mac is off or you're out, it waits and sends later.
+- Nothing from the phone counts until you **approve** it on the desktop.
+
+---
+
+## 1. Install the desktop app (macOS)
+
+**You need:** a Mac with a recent version of macOS (developed and tested on macOS 27). The installer is universal, so it runs natively on both Apple silicon and Intel Macs.
+
+1. **Get the installer** `Spendly_0.1.0_universal.dmg`:
+   - from the project's GitHub **Releases** page, if one has been published, or
+   - by building it yourself (see [Build the installers](#build-the-installers)). It's created in
+     `desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/`.
+2. **Double-click** the `.dmg`, then drag **Spendly** into the **Applications** folder.
+3. **Open Spendly from Applications the first time like this:**
+   the app isn't signed with an Apple Developer certificate yet, so macOS blocks a normal double-click.
+   - **Right-click** (or Control-click) **Spendly** › **Open** › **Open**, or
+   - if macOS only offers *Move to Bin*: open **System Settings › Privacy & Security**, scroll down to the
+     message about Spendly and click **Open Anyway**.
+
+   You only need to do this once.
+4. Spendly opens with **sample data** so you can look around. When you're ready, go to
+   **Settings › Your data** and click **Remove sample data** to start with only your own records
+   (you can bring the samples back there at any time).
+
+> **Updating?** Quit Spendly, then drag the new version into Applications and choose **Replace**.
+> Your records are stored separately (see [Your data](#your-data-backups-and-privacy)) and are kept.
+
+## 2. Install the phone app (Android)
+
+**You need:** an Android phone (Android 7 or later, 64-bit; almost every phone from the last 8 years).
+
+1. **Get the APK file** `spendly-0.1.0.apk`:
+   - from the GitHub **Releases** page, if published, or
+   - by building it (see [Build the installers](#build-the-installers)). It's created in `mobile/dist/`.
+2. **Copy it to your phone**: AirDrop isn't available for Android, so use a USB cable, Google Drive,
+   email to yourself, or `adb install mobile/dist/spendly-0.1.0.apk` if you use Android developer tools.
+3. On the phone, **tap the APK** to install it.
+   Android will ask you to allow installing apps from that source (for example *Files* or *Drive*).
+   Tap **Settings**, turn on **Allow from this source**, go back and tap **Install**.
+4. If **Play Protect** warns that the app is from an unknown developer, tap **More details › Install anyway**.
+   (The APK is built by you and isn't published on the Play Store, so Google doesn't recognise it.)
+5. Open **Spendly** and continue with [Connect the phone to the desktop](#3-connect-the-phone-to-the-desktop).
+
+> **Updating?** Install the new APK over the old one. You stay connected and anything waiting to be
+> sent stays in the queue.
+
+## iPhone
+
+A standalone iPhone app isn't built yet. Until then you have two options:
+
+- **Expo Go (works today, free).** Install **Expo Go** from the App Store and run the app from your Mac
+  (see [Run the phone app from source](#run-the-phone-app-from-source)). Your Mac has to be running the
+  development server on the same Wi-Fi, so this suits trying it out rather than daily use.
+- **Native build (planned).** Building and installing a real iPhone app needs Xcode, CocoaPods, about
+  10 GB of free disk space and an Apple ID signed in to Xcode. With a free Apple ID the app must be
+  reinstalled every 7 days; a paid Apple Developer account ($99/year) removes that limit and allows
+  TestFlight.
+
+## 3. Connect the phone to the desktop
+
+Do this once per phone.
+
+1. Make sure the **Mac and the phone are on the same Wi-Fi network**.
+2. On the Mac, open Spendly and click **Mobile Devices** in the sidebar.
+3. Turn on **Mobile connectivity**. A **pairing QR code** appears.
+   If macOS asks whether Spendly may accept incoming network connections, click **Allow**.
+4. On the phone, open Spendly and tap **Pair with desktop**, then point the camera at the QR code.
+5. The phone shows **Connected to <your Mac's name>**, and the phone appears in the desktop's
+   Mobile Devices list.
+
+**Using it day to day**
+
+- Scan a receipt or add an expense or income on the phone.
+- On the desktop, it appears in **Receipt Scanner** (receipts) or **Expenses › Drafts** / **Income** (typed entries).
+- Check it and click **Approve**. The phone is told and updates its status.
+
+To stop a phone connecting, click **Revoke** next to it in **Mobile Devices**.
+
+## Optional: better receipt reading
+
+Spendly reads receipt text with **Tesseract**, a free text-recognition program. Without it, receipts
+still upload and you fill in the details yourself.
+
+1. Install [Homebrew](https://brew.sh) if you don't have it.
+2. In **Terminal**, run:
+   ```bash
+   brew install tesseract            # English
+   brew install tesseract-lang       # optional: more languages, including Sinhala
+   ```
+3. Quit and reopen Spendly. **Settings › Receipt scanning** shows *Text recognition is installed*.
+
+**AI assist (optional, off by default).** In **Settings** you can add your own Anthropic API key so
+receipts that are hard to read get a second pass. Only the recognised **text** of the receipt is sent,
+never the photo, and only after you turn it on. The key is stored in the macOS Keychain.
+
+## Your data, backups and privacy
+
+| What | Where |
+|---|---|
+| Your records (expenses, income, categories, budgets…) | `~/Library/Application Support/com.spendly.app/ledger.db` |
+| Receipts and phone uploads | `~/Library/Application Support/com.spendly.app/mobile/` |
+| Automatic daily backups | `~/Library/Application Support/com.spendly.app/backups/` |
+
+- **Back up** or **restore** at any time from **Settings › Your data**. A backup is a single JSON file you can keep anywhere.
+- Spendly also makes an automatic backup once a day when it starts and keeps the last 7 days
+  (restore one with **Restore from backup…**).
+- The phone talks to the desktop **only on your local network**. Use trusted Wi-Fi: traffic on the local
+  network isn't encrypted yet.
+- The phone's access token is stored in the phone's secure storage. You can also lock the phone app with
+  your fingerprint, face or PIN (**Profile › Lock Spendly**).
+
+## Updating
+
+1. Pull the latest code: `git pull`
+2. Rebuild the installers (see [Build the installers](#build-the-installers)).
+3. Install the new **DMG** on the Mac (choose **Replace**) and the new **APK** on the phone (installs over the old one).
+
+Install both when you update: new phone features often need the matching desktop version.
+
+## Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| **"Spendly can't be opened"** or **"Apple could not verify…"** on the Mac | Right-click the app › **Open**, or **System Settings › Privacy & Security › Open Anyway** (see step 3 of the desktop install). |
+| **Phone says the desktop can't be reached** | Check both are on the **same Wi-Fi** (not a guest network). Make sure **Mobile connectivity** is on in the desktop's Mobile Devices page. In **System Settings › Network › Firewall › Options**, allow **Spendly** to accept incoming connections. |
+| **The Mac's address changed** (new router, different network) | On the phone: **Profile › Scan a new pairing code**, then scan the code in the desktop's Mobile Devices page. |
+| **Receipt details are empty** | Install Tesseract (see [Optional: better receipt reading](#optional-better-receipt-reading)), then reopen Spendly. Clear, flat, well-lit photos read best. |
+| **Android won't install the APK** | Allow installing from the app you opened it with (step 3), and tap **Install anyway** if Play Protect warns. Uninstall an older copy first only if Android says the package conflicts. |
+| **Something sent from the phone isn't in my totals** | It's waiting for approval. Approve it in **Receipt Scanner**, **Expenses › Drafts** or **Income** on the desktop. |
+| **Items are missing on an older scanned bill** | They're recovered automatically from the saved receipt the next time Spendly starts. |
+| **Building the DMG fails with "hdiutil: couldn't unmount … Resource busy"** | macOS kept the temporary disk image open. Eject the `dmg.…` volume in Finder (or `hdiutil detach /dev/diskN` for the Spendly image only) and run the build again. |
+
+---
+
+## For developers
+
+### Requirements
+
+| Tool | Used for |
+|---|---|
+| **Node.js 20+** and npm | both apps |
+| **Rust** (stable) and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) (Xcode Command Line Tools on macOS) | desktop |
+| **Android Studio** (provides the JDK and Android SDK) | building the Android APK |
+| **Expo Go** on a phone (optional) | running the phone app from source |
+
+Each app has its own `node_modules` (no workspaces), so the phone and desktop can use different React versions.
+
+### Run the desktop app from source
 
 ```bash
 cd desktop
 npm install
-npm run tauri dev     # desktop app with hot reload
-npm run dev           # UI only, in the browser at http://localhost:1420
-npm run typecheck
-npm test
-cargo test --manifest-path src-tauri/Cargo.toml
+npm run tauri dev      # the desktop app with hot reload
+npm run dev            # the UI only, in a browser at http://localhost:1420 (sample data, no phone features)
 ```
 
-## Mobile
+### Run the phone app from source
 
 ```bash
 cd mobile
 npm install
-npx expo start        # scan the QR code with Expo Go on your phone
+npx expo start         # scan the QR code with Expo Go (Android) or the Camera app (iPhone)
 ```
 
-The phone and the computer must be on the same Wi-Fi network. In the desktop app, open **Mobile Devices**, turn on mobile connectivity, and scan the pairing QR code from the Spendly mobile app.
+Then pair it with the desktop as described in [Connect the phone to the desktop](#3-connect-the-phone-to-the-desktop).
+On iPhone, allow Expo Go to access the **local network** when asked.
+
+### Build the installers
+
+```bash
+# Mac installer (universal: Apple silicon + Intel)
+cd desktop
+rustup target add aarch64-apple-darwin x86_64-apple-darwin   # first time only
+npm run build:dmg
+# → desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/Spendly_<version>_universal.dmg
+
+# Android app
+cd mobile
+npm run build:apk
+# → mobile/dist/spendly-<version>.apk
+```
+
+The APK is signed with a debug key, which is fine for your own phones. For the Play Store, use
+`eas build -p android` with a proper upload key. The `mobile/android/` folder is generated from
+`mobile/app.json` on every build and isn't committed: change `app.json` instead.
+
+### Checks
+
+```bash
+# desktop
+cd desktop
+npm run typecheck
+npm test
+cargo test --manifest-path src-tauri/Cargo.toml
+
+# phone
+cd mobile
+npm run typecheck
+npm test
+```
+
+From the repository root, `npm run desktop:test` and `npm run mobile:typecheck` run the same checks.
+
+## Project structure and docs
+
+| Folder | What | Stack |
+|---|---|---|
+| [`desktop/`](desktop) | The main app and source of truth for records; also runs the local server the phone talks to | Tauri v2, React 19, TypeScript, Rust, SQLite |
+| [`mobile/`](mobile) | Phone companion: capture, offline queue, dashboard | React Native, Expo SDK 58, TypeScript |
+| [`shared/`](shared) | The phone ↔ desktop API types and shared seed data | TypeScript, JSON |
+| [`docs/`](docs) | Requirements, technical design, UI spec, phone companion design, brand assets | Markdown |
+
+- [Requirements](docs/requirements.md)
+- [Technical design](docs/design.md)
+- [UI design spec](docs/design-spec.md)
+- [Phone companion design](docs/mobile-companion.md)
+- [Desktop README](desktop/README.md) · [Phone README](mobile/README.md)

@@ -1,8 +1,11 @@
 # Spendly mobile companion
 
+**Installing the app?** See the [main README](../README.md#2-install-the-phone-app-android) for step-by-step
+instructions. This page is for working on the code.
+
 React Native + Expo (SDK 58) app that captures receipts and quick expenses and sends them to the Spendly desktop app over the local Wi-Fi network. The desktop is the source of truth: everything sent from here becomes a receipt to review or a draft there. Design: [docs/mobile-companion.md](../docs/mobile-companion.md).
 
-## Run on your phone
+## Run from source with Expo Go
 
 1. Install **Expo Go** (SDK 58) from the App Store or Google Play.
 2. Start the desktop app (`cd desktop && npm run tauri dev`), open **Mobile Devices**, and turn on mobile connectivity.
@@ -32,20 +35,33 @@ The APK is signed with the Expo template's debug key, which is fine for your own
 
 ## Screens
 
-| Screen | File |
-|---|---|
-| Connection | `src/screens/ConnectionScreen.tsx` |
-| QR code scanner | `src/screens/QRScannerScreen.tsx` |
-| Home | `src/screens/HomeScreen.tsx` |
-| Receipt camera | `src/screens/CameraScreen.tsx` |
-| Preview and crop | `src/screens/PreviewScreen.tsx` |
-| Upload queue | `src/screens/UploadQueueScreen.tsx` |
-| Processing status | `src/screens/ProcessingStatusScreen.tsx` |
-| Quick expense | `src/screens/QuickExpenseScreen.tsx` |
-| History | `src/screens/HistoryScreen.tsx` |
-| Spending (daily / weekly / monthly) | `src/screens/SpendingScreen.tsx` |
-| Projects, project, new/edit project | `src/screens/ProjectsScreen.tsx`, `ProjectScreen.tsx`, `ProjectFormScreen.tsx` |
-| Settings | `src/screens/SettingsScreen.tsx` |
+Bottom tabs: **Home · Transactions · Budgets · Reports · Profile**.
+
+| Screen | What it does | File |
+|---|---|---|
+| Home | Balance, month income/expenses and savings, quick actions, spending insights, budgets, income vs expenses, categories, recent transactions | `src/screens/HomeScreen.tsx` |
+| Transactions | Search, filters, day groups, details sheet (edit or delete items not sent yet) | `src/screens/TransactionsScreen.tsx` |
+| Budgets | Overall budget, daily allowance and forecast, category budgets and warnings | `src/screens/BudgetsScreen.tsx` |
+| Reports | Daily / weekly / monthly totals, trends, income vs expenses, savings, categories | `src/screens/ReportsScreen.tsx` |
+| Profile | Connection, shortcuts, upload / notification / security settings, re-pair, disconnect | `src/screens/SettingsScreen.tsx` |
+| Add expense / Add income | Large amount entry, icon category grid, saved expenses, receipt photo | `src/screens/QuickExpenseScreen.tsx`, `AddIncomeScreen.tsx` |
+| Categories | Icons, colours, this month's totals; add income categories | `src/screens/CategoriesScreen.tsx` |
+| Sent from this phone | Everything sent, with its status on the desktop | `src/screens/HistoryScreen.tsx` |
+| Projects, project, new/edit project | Group costs offline, push to the desktop | `src/screens/ProjectsScreen.tsx`, `ProjectScreen.tsx`, `ProjectFormScreen.tsx` |
+| Receipt camera, preview, status | Capture, crop, track processing | `CameraScreen.tsx`, `PreviewScreen.tsx`, `ProcessingStatusScreen.tsx` |
+| Upload queue | Items waiting to send, retry | `src/screens/UploadQueueScreen.tsx` |
+| Connection, QR scanner | Pairing | `ConnectionScreen.tsx`, `QRScannerScreen.tsx` |
+
+## Design system
+
+- `src/lib/theme.ts`: colour tokens for light and dark (deep navy, purple brand, teal, emerald, coral),
+  gradients, spacing, radii and elevation.
+- `src/components/premium.tsx`: gradients, raised surfaces, press animation with haptics, fade-in,
+  animated progress bars, segmented control, category icons, transaction rows, gradient buttons and
+  floating button, bottom sheet.
+- `src/components/charts.tsx`: income vs expense bars, donut, trend line and period columns, drawn with
+  `react-native-svg` (no chart library).
+- `src/components/ui.tsx` and `form.tsx`: base controls, the category icon grid and the amount input.
 
 ## How it works
 
@@ -54,6 +70,9 @@ The APK is signed with the Expo template's debug key, which is fine for your own
 - `src/lib/client.ts`: the typed API client. Uploads use `expo-file-system` upload tasks for native progress.
 - `src/lib/storage.ts`: the device token is kept in SecureStore (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`).
 - `src/lib/core.ts`: pure logic (QR validation, money, retry back-off), unit-tested.
+- `src/lib/transactions.ts`: one list of transactions from the desktop's saved records plus what this
+  phone hasn't had approved yet, without duplicates.
+- `src/lib/summary.ts`: the desktop's summary, budgets and saved expenses, cached for offline use.
 
 ## Checks
 

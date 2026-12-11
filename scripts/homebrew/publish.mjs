@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Publish the macOS app to Homebrew, so people can install it with
 //
-//   brew install --cask kasun007/spendly/spendly
+//   brew tap kasun007/spendly && brew trust kasun007/spendly && brew install --cask spendly
 //
 // For the current version (desktop/src-tauri/tauri.conf.json) this:
 //   1. checks the GitHub Release vX.Y.Z exists (made by `npm run release -- --push --github-release`);
@@ -49,7 +49,7 @@ function parseArgs(argv) {
   return o;
 }
 
-const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...opts }).trim();
+const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...opts })?.trim() ?? "";
 const ok = (cmd, args) => {
   try {
     run(cmd, args);
@@ -132,7 +132,7 @@ async function main() {
   const changed = putFile(tapRepo, CASK_PATH, cask, `spendly ${version}`);
   console.log(changed ? `  Updated ${CASK_PATH} to ${version}` : `  ${CASK_PATH} is already at ${version}`);
 
-  console.log(`\n✓ Install with: brew install --cask ${owner}/spendly/spendly`);
+  console.log(`\n✓ Install with: brew tap ${owner}/spendly && brew trust ${owner}/spendly && brew install --cask spendly`);
 }
 
 /** Create or update a file in a GitHub repository through the contents API. False if unchanged. */

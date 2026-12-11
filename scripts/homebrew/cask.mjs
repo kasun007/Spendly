@@ -52,7 +52,9 @@ export function renderTapReadme({ owner, repo, appRepo }) {
 [Spendly](https://github.com/${owner}/${appRepo}) is a private, offline-first expense tracker for macOS.
 
 \`\`\`sh
-brew install --cask ${tap}/spendly
+brew tap ${tap}
+brew trust ${tap}
+brew install --cask spendly
 \`\`\`
 
 Update with \`brew upgrade --cask spendly\`. Remove with \`brew uninstall --cask spendly\`

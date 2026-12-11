@@ -19,5 +19,5 @@ test("cask inputs are checked", () => {
 });
 
 test("tap README has the install command", () => {
-  assert.match(renderTapReadme({ owner: "kasun007", repo: "homebrew-spendly", appRepo: "Spendly" }), /brew install --cask kasun007\/spendly\/spendly/);
+  assert.match(renderTapReadme({ owner: "kasun007", repo: "homebrew-spendly", appRepo: "Spendly" }), /brew tap kasun007\/spendly\nbrew trust kasun007\/spendly\nbrew install --cask spendly/);
 });

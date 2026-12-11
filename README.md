@@ -69,6 +69,7 @@ If you use [Homebrew](https://brew.sh), add the Spendly tap and install:
 
 ```bash
 brew tap kasun007/spendly
+brew trust kasun007/spendly      # Homebrew asks you to trust a tap once before using it
 brew install --cask spendly
 ```
 

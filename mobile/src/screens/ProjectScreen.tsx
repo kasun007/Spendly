@@ -3,7 +3,7 @@ import { Alert, Pressable, Share, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { Ring } from "../components/Ring";
 import { Badge, Button, Card, EmptyState, Notice, Row, Screen, T } from "../components/ui";
-import { formatDate, formatMoney, type ProjectExpenseStatus } from "../lib/core";
+import { formatDate, formatMoney, type ProjectExpenseStatus, payeeLabel } from "../lib/core";
 import { useConnection } from "../lib/connection";
 import { useProjects } from "../lib/projects";
 import { space, useColors } from "../lib/theme";
@@ -51,7 +51,7 @@ export function ProjectScreen({ navigation, route }: RootScreen<"Project">) {
     const lines = [
       `${project.name}: ${formatMoney(totals.totalMinor)}${project.budgetMinor ? ` of ${formatMoney(project.budgetMinor)} budget` : ""}`,
       "",
-      ...list.map((e) => `${formatDate(e.date)}  ${e.vendor}  ${formatMoney(e.amountMinor, e.currency)}`),
+      ...list.map((e) => `${formatDate(e.date)}  ${payeeLabel(e.vendor, e.note)}  ${formatMoney(e.amountMinor, e.currency)}`),
       "",
       "Sent from Spendly",
     ];
@@ -157,11 +157,11 @@ export function ProjectScreen({ navigation, route }: RootScreen<"Project">) {
           return (
             <Card
               key={e.clientId}
-              accessibilityLabel={`${e.vendor}, ${formatMoney(e.amountMinor, e.currency)}, ${STATUS[s].label}`}
+              accessibilityLabel={`${payeeLabel(e.vendor, e.note)}, ${formatMoney(e.amountMinor, e.currency)}, ${STATUS[s].label}`}
               onPress={
                 s === "local"
                   ? () =>
-                      Alert.alert(e.vendor, `${formatMoney(e.amountMinor, e.currency)} on ${formatDate(e.date)}. Not pushed yet, so you can still change it.`, [
+                      Alert.alert(payeeLabel(e.vendor, e.note), `${formatMoney(e.amountMinor, e.currency)} on ${formatDate(e.date)}. Not pushed yet, so you can still change it.`, [
                         { text: "Cancel", style: "cancel" },
                         { text: "Delete", style: "destructive", onPress: () => removeExpense(e.clientId) },
                         { text: "Edit", onPress: () => navigation.navigate("QuickExpense", { editId: e.clientId }) },
@@ -172,7 +172,7 @@ export function ProjectScreen({ navigation, route }: RootScreen<"Project">) {
               <Row style={{ justifyContent: "space-between" }}>
                 <Row style={{ flex: 1 }}>
                   <T weight="600" numberOfLines={1} style={{ flexShrink: 1, textDecorationLine: s === "discarded" ? "line-through" : "none" }}>
-                    {e.vendor}
+                    {payeeLabel(e.vendor, e.note)}
                   </T>
                   {e.photoUri ? <Feather name="image" size={14} color={c.textMuted} accessibilityLabel="with photo" /> : null}
                 </Row>

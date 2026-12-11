@@ -253,7 +253,8 @@ export function buildReport(
     vendorNames.set(e.vendorId, e.vendorName);
     if ((vendorLast.get(e.vendorId) ?? "") < e.date) vendorLast.set(e.vendorId, e.date);
   }
-  const byVendor = [...group(expenses, (e) => e.vendorId, (e) => e.amountMinor).entries()]
+  // Expenses without a vendor (rent, fees) aren't ranked as a vendor.
+  const byVendor = [...group(expenses.filter((e) => e.vendorId), (e) => e.vendorId, (e) => e.amountMinor).entries()]
     .map(([vendorId, g]) => ({ vendorId, name: vendorNames.get(vendorId) ?? "Unknown", lastDate: vendorLast.get(vendorId)!, ...g }))
     .sort((a, b) => b.totalMinor - a.totalMinor);
   const byPayment = [...group(expenses, (e) => e.paymentMethod, (e) => e.amountMinor).entries()]

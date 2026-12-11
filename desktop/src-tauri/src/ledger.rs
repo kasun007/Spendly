@@ -10,7 +10,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
 
 /// Record kinds the UI may store.
-pub const KINDS: &[&str] = &["expense", "income", "category", "vendor", "budget", "recurring"];
+pub const KINDS: &[&str] = &["expense", "income", "category", "vendor", "budget", "recurring", "template"];
 
 pub struct Ledger {
     conn: Mutex<Connection>,

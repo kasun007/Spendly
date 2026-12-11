@@ -103,7 +103,7 @@ export function ExpensesTable({
       case "category":
         return categories.get(e.categoryId)?.name ?? "Uncategorised";
       case "vendor":
-        return e.vendorName;
+        return e.vendorId ? e.vendorName : "No vendor";
       case "status":
         return e.status[0].toUpperCase() + e.status.slice(1);
       default:
@@ -153,7 +153,13 @@ export function ExpensesTable({
         enableSorting: false,
         cell: (c) => (
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate font-medium">{c.getValue()}</span>
+            {c.row.original.vendorId ? (
+              <span className="truncate font-medium">{c.getValue()}</span>
+            ) : (
+              <span className="truncate font-medium text-muted-foreground" title="No vendor">
+                {c.getValue()}
+              </span>
+            )}
             {c.row.original.recurring && (
               <Repeat
                 className="size-3 shrink-0 text-muted-foreground"

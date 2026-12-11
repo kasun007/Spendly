@@ -26,6 +26,7 @@ import { PAYMENT_METHODS, type CurrencyCode, type Expense, type ExpenseStatus, t
 const CURRENCY_CODES: CurrencyCode[] = ["LKR", "USD", "EUR", "GBP", "INR"];
 import { cn } from "@/lib/utils";
 import { ItemsPanel } from "./items-panel";
+import { SavedExpenses } from "./saved-expenses";
 
 const schema = z.object({
   amount: z
@@ -36,7 +37,7 @@ const schema = z.object({
       const v = parseMoney(s);
       return v !== null && v > 0;
     }, "Enter an amount greater than 0, with up to 2 decimals"),
-  vendor: z.string().trim().min(1, "Enter who you paid").max(120),
+  vendor: z.string().trim().max(120),
   date: z
     .string()
     .trim()
@@ -60,6 +61,9 @@ export function ExpenseSheet() {
   const save = useSaveExpense();
   const qc = useQueryClient();
   const [repeat, setRepeat] = useState<"never" | "weekly" | "monthly">("never");
+  // "Save for reuse": keeps this expense as a one-click saved expense (e.g. Rent).
+  const [keep, setKeep] = useState(false);
+  const [keepName, setKeepName] = useState("");
   const { data: settings } = useSettings();
   const discard = useDeleteExpenses();
   const fromPhone = !!editing && isMobileQuickId(editing.id) && editing.status === "draft";
@@ -89,6 +93,8 @@ export function ExpenseSheet() {
   useEffect(() => {
     if (!expenseSheet.open) return;
     setRepeat("never");
+    setKeep(false);
+    setKeepName("");
     setPaidIn(editing?.originalCurrency ?? editing?.currency ?? settings?.currency ?? "LKR");
     setRate(editing?.fxRate ?? localStorage.getItem(`spendly.rate.${editing?.originalCurrency ?? ""}`) ?? "");
     setRateError(null);
@@ -104,7 +110,7 @@ export function ExpenseSheet() {
       editing
         ? {
             amount: toInputString(editing.originalAmountMinor ?? editing.amountMinor),
-            vendor: editing.vendorName,
+            vendor: editing.vendorId ? editing.vendorName : "",
             date: formatDate(editing.date),
             description: editing.description,
             categoryId: editing.categoryId,
@@ -169,6 +175,12 @@ export function ExpenseSheet() {
         ...(items ? { items } : {}),
       },
     });
+    if (keep) {
+      const name = keepName.trim() || v.vendor.trim() || v.description.trim() || categories.find((c) => c.id === v.categoryId)?.name || "Expense";
+      await api.saveTemplate({ name, vendorName: v.vendor.trim(), description: v.description.trim(), categoryId: v.categoryId, paymentMethod: v.paymentMethod, amountMinor: inBase, currency: base, note: v.note || undefined });
+      await qc.invalidateQueries({ queryKey: ["templates"] });
+      toast(`Saved "${name}" for reuse`, { description: "Pick it at the top of New expense, on the desktop or your phone." });
+    }
     // Renamed items: use the new names on other bills with the same item and on later receipts.
     const renames = (editing?.items ?? []).flatMap((it, i) => (items?.[i] && items[i].name !== it.name ? [{ from: it.name, to: items[i].name }] : []));
     if (editing && renames.length) {
@@ -203,7 +215,7 @@ export function ExpenseSheet() {
               ? "Check the details, then approve to add it to your expenses. The phone is told when it's saved."
               : editing
                 ? "Changes are saved locally."
-                : "Amount, who you paid and a category are all you need."}
+                : "An amount and a category are all you need."}
           </SheetDescription>
         </SheetHeader>
 
@@ -216,6 +228,21 @@ export function ExpenseSheet() {
           className="flex flex-1 flex-col gap-4 overflow-y-auto px-6 py-5"
           noValidate
         >
+          {!editing && (
+            <SavedExpenses
+              onPick={(t) => {
+                const opts = { shouldDirty: true, shouldValidate: true } as const;
+                setValue("amount", toInputString(t.amountMinor), opts);
+                setValue("vendor", t.vendorName, opts);
+                setValue("description", t.description, opts);
+                if (categories.some((c) => c.id === t.categoryId && !c.archived)) setValue("categoryId", t.categoryId, opts);
+                setValue("paymentMethod", t.paymentMethod, opts);
+                setValue("note", t.note ?? "", opts);
+                setPaidIn(t.currency);
+              }}
+            />
+          )}
+
           {items?.length && editing ? (
             <ItemsPanel
               items={items}
@@ -284,8 +311,8 @@ export function ExpenseSheet() {
             )}
           </Field>
 
-          <Field label="Vendor" htmlFor="vendor" error={err.vendor?.message}>
-            <Input id="vendor" list="vendor-list" autoComplete="off" className="h-[34px]" aria-invalid={!!err.vendor} {...register("vendor")} />
+          <Field label="Vendor (optional)" htmlFor="vendor" error={err.vendor?.message}>
+            <Input id="vendor" list="vendor-list" autoComplete="off" placeholder="Leave empty for rent, fees…" className="h-[34px]" aria-invalid={!!err.vendor} {...register("vendor")} />
             <datalist id="vendor-list">
               {vendors.map((v) => (
                 <option key={v.id} value={v.name} />
@@ -367,6 +394,24 @@ export function ExpenseSheet() {
               </Select>
             </Field>
           )}
+
+          <div className="flex flex-col gap-2 rounded-[10px] border border-dashed p-3">
+            <label className="flex items-center gap-2 text-[13px]">
+              <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} className="size-4 accent-[var(--brand)]" />
+              Save for reuse
+              <span className="text-xs text-muted-foreground">· add it again in one click, e.g. Rent</span>
+            </label>
+            {keep && (
+              <Input
+                aria-label="Name for this saved expense"
+                placeholder="Name, e.g. Rent"
+                value={keepName}
+                maxLength={40}
+                onChange={(e) => setKeepName(e.target.value)}
+                className="h-[34px]"
+              />
+            )}
+          </div>
 
           <Field label="Description" htmlFor="description">
             <Input id="description" className="h-[34px]" {...register("description")} />

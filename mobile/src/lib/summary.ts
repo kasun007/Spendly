@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import type { BudgetUse, SummaryResponse } from "../../../shared/src/mobile-api";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import type { BudgetUse, ExpenseTemplate, SummaryResponse } from "../../../shared/src/mobile-api";
 import { useConnection } from "./connection";
 import { storage } from "./storage";
 
@@ -59,4 +60,29 @@ export function useBudgets() {
   }, [conn.client, conn.phase, conn.dataVersion]);
 
   return budgets;
+}
+
+const TEMPLATES_KEY = "spendly.templates.v1";
+
+/** Saved expenses from the desktop (e.g. Rent), cached so they can be used offline too. */
+export function useTemplates() {
+  const conn = useConnection();
+  const [templates, setTemplates] = useState<ExpenseTemplate[]>([]);
+
+  useEffect(() => {
+    void AsyncStorage.getItem(TEMPLATES_KEY).then((raw) => raw && setTemplates((cur) => (cur.length ? cur : (JSON.parse(raw) as ExpenseTemplate[]))));
+  }, []);
+
+  useEffect(() => {
+    if (!conn.client || conn.phase !== "online") return;
+    void conn.client.templates().then((res) => {
+      if (res.body) {
+        const sorted = [...res.body].sort((a, b) => a.name.localeCompare(b.name));
+        setTemplates(sorted);
+        void AsyncStorage.setItem(TEMPLATES_KEY, JSON.stringify(sorted));
+      }
+    });
+  }, [conn.client, conn.phase, conn.dataVersion]);
+
+  return templates;
 }

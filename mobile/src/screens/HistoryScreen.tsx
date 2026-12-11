@@ -3,7 +3,7 @@ import { useCallback, useMemo, useState } from "react";
 import { RefreshControl, SectionList, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Badge, Card, Chip, EmptyState, IconBubble, Row, StageBadge, T } from "../components/ui";
-import { formatDate, formatMoney, isEditable, todayIso } from "../lib/core";
+import { formatDate, formatMoney, isEditable, payeeLabel, todayIso } from "../lib/core";
 import { useConnection } from "../lib/connection";
 import { useQueue } from "../lib/queue";
 import { space, useColors } from "../lib/theme";
@@ -69,7 +69,7 @@ export function HistoryScreen({ navigation }: TabScreen<"History">) {
         key: `q:${q.id}`,
         id: q.id,
         at: q.createdAt,
-        title: l?.title ?? q.vendor,
+        title: l?.title ?? payeeLabel(q.vendor, q.note, conn.allCategories.find((x) => x.id === q.categoryId)?.name),
         amount: l?.amountMinor ?? q.amountMinor,
         currency: l?.currency ?? q.currency,
         status: removed(q.status, q.expenseNumber) ? "removed" : q.status,
@@ -106,7 +106,7 @@ export function HistoryScreen({ navigation }: TabScreen<"History">) {
       const status = i.state === "uploading" ? "sending" : i.state === "failed" ? "failed" : "unsent";
       const editId = isEditable(i) ? i.uploadId : null;
       if (i.kind === "quick")
-        out.push({ kind: "expense", key: `u:${i.uploadId}`, id: i.uploadId, at: i.capturedAt, title: i.body.vendor, amount: i.body.amountMinor, currency: i.body.currency, status, number: null, day: i.body.date, editId, project: !!i.body.projectId, photo: false });
+        out.push({ kind: "expense", key: `u:${i.uploadId}`, id: i.uploadId, at: i.capturedAt, title: payeeLabel(i.body.vendor, i.body.note, conn.allCategories.find((x) => x.id === i.body.categoryId)?.name), amount: i.body.amountMinor, currency: i.body.currency, status, number: null, day: i.body.date, editId, project: !!i.body.projectId, photo: false });
       else
         out.push({ kind: "income", key: `u:${i.uploadId}`, id: i.uploadId, at: i.capturedAt, title: i.body.source, amount: i.body.amountMinor, currency: i.body.currency, status, number: null, day: i.body.date, editId, project: false, photo: false });
     }

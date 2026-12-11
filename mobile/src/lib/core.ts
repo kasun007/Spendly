@@ -322,3 +322,8 @@ export function compactMoney(minor: number): string {
   if (v >= 1_000) return `${(v / 1_000).toFixed(v >= 10_000 ? 0 : 1)}K`;
   return String(Math.round(v));
 }
+
+/** What to call an expense: its vendor, or (for rent, fees…) its note or category. */
+export function payeeLabel(vendor: string | undefined, note?: string | null, categoryName?: string): string {
+  return vendor?.trim() || note?.trim() || categoryName || "Expense";
+}

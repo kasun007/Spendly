@@ -1,3 +1,4 @@
+import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useToast } from "../components/Toast";
 import { useLayoutEffect, useMemo, useState } from "react";
@@ -5,6 +6,7 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   View,
 } from "react-native";
@@ -15,12 +17,12 @@ import {
 } from "../../../shared/src/mobile-api";
 import { CategoryPicker, DateField, PhotoField } from "../components/form";
 import { Button, Chip, Field, Notice, T } from "../components/ui";
-import { formatAmount, formatMoney, parseMoney, todayIso } from "../lib/core";
+import { formatAmount, formatMoney, parseMoney, payeeLabel, todayIso } from "../lib/core";
 import { useConnection } from "../lib/connection";
 import { persistPhoto } from "../lib/photos";
 import { useProjects } from "../lib/projects";
 import { useQueue } from "../lib/queue";
-import { useBudgets } from "../lib/summary";
+import { useBudgets, useTemplates } from "../lib/summary";
 import { space, useColors } from "../lib/theme";
 import type { RootScreen } from "../navigation";
 
@@ -34,6 +36,7 @@ export function QuickExpenseScreen({
 }: RootScreen<"QuickExpense">) {
   const toast = useToast();
   const c = useColors();
+  const templates = useTemplates();
   const conn = useConnection();
   const { items, enqueueQuick, enqueueReceipt, editItem } = useQueue();
   const { projects, addExpense, updateExpense, allExpenses } = useProjects();
@@ -92,7 +95,7 @@ export function QuickExpenseScreen({
       amountMinor === null || amountMinor <= 0
         ? "Enter an amount greater than 0, with up to 2 decimals."
         : null,
-    vendor: vendor.trim() ? null : "Enter who you paid.",
+    vendor: null as string | null, // optional: rent, fees…
   };
   const valid = !errors.amount && !errors.vendor;
 
@@ -170,8 +173,8 @@ export function QuickExpenseScreen({
               : "Saved on this phone",
           body:
             conn.phase === "online"
-              ? `${formatMoney(amountMinor!)} at ${vendor.trim()} is waiting for your approval in Expenses › Drafts on the desktop.`
-              : `${formatMoney(amountMinor!)} at ${vendor.trim()} will be sent to your desktop automatically when it's reachable. Track it in History.`,
+              ? `${formatMoney(amountMinor!)} for ${payeeLabel(vendor, note, conn.categories.find((x) => x.id === categoryId)?.name)} is waiting for your approval in Expenses › Drafts on the desktop.`
+              : `${formatMoney(amountMinor!)} for ${payeeLabel(vendor, note, conn.categories.find((x) => x.id === categoryId)?.name)} will be sent to your desktop automatically when it's reachable. Track it in History.`,
           tone: conn.phase === "online" ? "success" : "info",
         });
       }
@@ -207,6 +210,49 @@ export function QuickExpenseScreen({
         >
           <Notice tone="info">{notice}</Notice>
 
+          {!editing && templates.length > 0 && (
+            <View style={{ gap: space.sm }}>
+              <T size={12} color="textMuted">
+                Saved expenses · tap to fill in
+              </T>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
+                {templates.map((t) => (
+                  <Pressable
+                    key={t.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Fill in ${t.name}, ${formatMoney(t.amountMinor, t.currency)}`}
+                    onPress={() => {
+                      setAmount(formatAmount(t.amountMinor).replace(/,/g, ""));
+                      setVendor(t.vendorName);
+                      if (conn.categories.some((x) => x.id === t.categoryId)) setCategoryId(t.categoryId);
+                      if ((PAYMENT_METHODS as readonly string[]).includes(t.paymentMethod)) setPayment(t.paymentMethod as PaymentMethod);
+                      setNote(t.note ?? t.description ?? "");
+                      void Haptics.selectionAsync().catch(() => {});
+                    }}
+                    style={({ pressed }) => ({
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 8,
+                      paddingHorizontal: space.md,
+                      minHeight: 44,
+                      borderRadius: 999,
+                      backgroundColor: c.violetSoft,
+                      opacity: pressed ? 0.7 : 1,
+                    })}
+                  >
+                    <Feather name="bookmark" size={14} color={c.violet} />
+                    <T size={14} weight="600">
+                      {t.name}
+                    </T>
+                    <T size={13} color="textMuted">
+                      {formatMoney(t.amountMinor, t.currency)}
+                    </T>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          )}
+
           <Field
             label="Amount (LKR)"
             value={amount}
@@ -225,10 +271,10 @@ export function QuickExpenseScreen({
 
           <View style={{ gap: space.sm }}>
             <Field
-              label="Vendor"
+              label="Vendor (optional)"
               value={vendor}
               onChangeText={setVendor}
-              placeholder="Who did you pay?"
+              placeholder="Leave empty for rent, fees…"
               autoCapitalize="words"
               error={touched ? errors.vendor : null}
             />

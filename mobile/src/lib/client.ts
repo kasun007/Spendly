@@ -2,6 +2,7 @@ import { File, UploadType } from "expo-file-system";
 import type {
   ApiErrorBody,
   Category,
+  ExpenseTemplate,
   PairRequest,
   PairResponse,
   BudgetUse,
@@ -106,6 +107,7 @@ export class DesktopClient {
   summary = () => request<SummaryResponse>(`${this.base}/summary`, { headers: this.auth() });
   budgets = () => request<BudgetUse[]>(`${this.base}/budgets`, { headers: this.auth() });
   desktopData = (limit = 50) => request<DesktopData>(`${this.base}/desktop-data?limit=${limit}`, { headers: this.auth() });
+  templates = () => request<ExpenseTemplate[]>(`${this.base}/templates`, { headers: this.auth() });
   incomeList = () => request<QuickIncome[]>(`${this.base}/income/quick`, { headers: this.auth() });
 
   createIncome = (body: QuickIncomeRequest) =>

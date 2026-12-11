@@ -162,6 +162,21 @@ export interface RecurringRule {
   active: boolean;
 }
 
+/** A saved expense (e.g. Rent) that can be added again in one click, on the desktop or the phone. */
+export interface ExpenseTemplate {
+  id: string;
+  /** Shown on the button, e.g. "Rent". */
+  name: string;
+  /** Empty when there's no vendor. */
+  vendorName: string;
+  description: string;
+  categoryId: string;
+  paymentMethod: PaymentMethod;
+  amountMinor: Minor;
+  currency: CurrencyCode;
+  note?: string;
+}
+
 /* ---------- Income ---------- */
 
 export interface IncomeQuery {

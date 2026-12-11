@@ -15,6 +15,7 @@ import type {
   Budget,
   Category,
   RecurringRule,
+  ExpenseTemplate,
   Income,
   Expense,
   ExpenseInput,
@@ -55,6 +56,7 @@ const now = new Date();
 const empty = !sampleDataOn();
 const seed = buildSeed(now);
 let expenses: Expense[] = empty ? [] : seed.expenses;
+let templates: ExpenseTemplate[] = [];
 const deleted = new Map<string, Expense>();
 const restorable = new Set<string>();
 let income: Income[] = empty ? [] : seed.income;
@@ -87,6 +89,7 @@ export async function initMockApi(): Promise<void> {
       ledger.list<RecurringRule | Tombstone>("recurring"),
     ]);
     recurring = mergeSaved([], savedRecurring);
+    templates = mergeSaved([], await ledger.list<ExpenseTemplate | Tombstone>("template"));
     savedExpenses.forEach((e) => saved.add(e.id));
     expenses = [...expenses.filter((e) => !saved.has(e.id)), ...savedExpenses];
     income = mergeSaved(income, savedIncome);
@@ -94,7 +97,7 @@ export async function initMockApi(): Promise<void> {
     vendors = mergeSaved(vendors, savedVendors);
     budgets = mergeSaved(budgets, savedBudgets);
     // Every expense's vendor must exist (e.g. one created by an approval in an earlier session).
-    for (const e of expenses) if (!vendors.some((v) => v.id === e.vendorId)) vendors.push({ id: e.vendorId, name: e.vendorName });
+    for (const e of expenses) if (e.vendorId && !vendors.some((v) => v.id === e.vendorId)) vendors.push({ id: e.vendorId, name: e.vendorName });
     await runRecurringNow();
     await backfillReceiptItems();
     // Daily automatic backup; never block start-up on it.
@@ -147,12 +150,12 @@ async function runRecurringNow(): Promise<number> {
     const { due, next } = dueOccurrences(rule.nextDate, rule.frequency, today);
     if (!due.length) continue;
     for (const date of due) {
-      const vendor = vendorFor(rule.vendorName);
+      const payee = payeeFor(rule.vendorName, rule.description, rule.categoryId);
       const draft: Expense = {
         ...(await newIdentity()),
         date,
-        vendorId: vendor.id,
-        vendorName: vendor.name,
+        vendorId: payee.vendorId,
+        vendorName: payee.vendorName,
         description: rule.description || `${rule.frequency === "weekly" ? "Weekly" : "Monthly"} payment`,
         categoryId: rule.categoryId,
         paymentMethod: rule.paymentMethod,
@@ -239,9 +242,22 @@ function vendorFor(name: string): Vendor {
   return created;
 }
 
+/**
+ * Who an expense was paid to. The vendor is optional (rent, fees, a gift): without one, the
+ * expense is labelled by its description or category and isn't added to the vendor list.
+ */
+function payeeFor(name: string | undefined, description: string | undefined, categoryId: string): { vendor: Vendor | null; vendorId: string; vendorName: string } {
+  if (name?.trim()) {
+    const vendor = vendorFor(name);
+    return { vendor, vendorId: vendor.id, vendorName: vendor.name };
+  }
+  const label = description?.trim() || categories.find((c) => c.id === categoryId)?.name || "Expense";
+  return { vendor: null, vendorId: "", vendorName: label };
+}
+
 /** Remember the category last used with a vendor, so it's suggested next time (FR-29). */
-function learnCategory(vendor: Vendor, categoryId: string, status: Expense["status"]) {
-  if (status === "draft" || !categoryId || vendor.defaultCategoryId === categoryId) return;
+function learnCategory(vendor: Vendor | null, categoryId: string, status: Expense["status"]) {
+  if (!vendor || status === "draft" || !categoryId || vendor.defaultCategoryId === categoryId) return;
   const updated = { ...vendor, defaultCategoryId: categoryId };
   vendors = vendors.map((v) => (v.id === vendor.id ? updated : v));
   void saveRecords("vendor", [updated]).catch(() => {});
@@ -337,7 +353,7 @@ async function phoneDrafts(): Promise<Expense[]> {
   const inbox = await inboxOrEmpty();
   const names = new Map(inbox.projects.map((p) => [projectKey(p.deviceId, p.clientId), p.name]));
   return inbox.quickExpenses.map((q) =>
-    quickToExpense(q, vendorFor(q.vendor).id, q.projectId ? names.get(projectKey(q.deviceId, q.projectId)) : undefined),
+    quickToExpense(q, q.vendor.trim() ? vendorFor(q.vendor).id : "", q.projectId ? names.get(projectKey(q.deviceId, q.projectId)) : undefined),
   );
 }
 
@@ -549,12 +565,33 @@ export const mockApi: Api = {
 
   /* ---------- Recurring ---------- */
 
+  async listTemplates() {
+    return delay([...templates].sort((a, b) => a.name.localeCompare(b.name)), 0);
+  },
+
+  async saveTemplate(input) {
+    const name = input.name.trim().replace(/\s+/g, " ");
+    if (!name) throw { code: "VALIDATION", message: "Give it a name, e.g. Rent." } satisfies ApiError;
+    if (!Number.isInteger(input.amountMinor) || input.amountMinor <= 0) throw { code: "VALIDATION", message: "Enter an amount greater than 0." } satisfies ApiError;
+    // Saving under an existing name updates that one instead of adding a near-duplicate.
+    const same = templates.find((t) => t.id === input.id || t.name.toLowerCase() === name.toLowerCase());
+    const t: ExpenseTemplate = { ...input, name, vendorName: input.vendorName.trim(), id: same?.id ?? `tpl-${crypto.randomUUID()}` };
+    await saveRecords("template", [t]);
+    templates = same ? templates.map((x) => (x.id === t.id ? t : x)) : [...templates, t];
+    return delay(t, 0);
+  },
+
+  async deleteTemplate(id) {
+    if (isTauri()) await ledger.remove("template", [id]);
+    templates = templates.filter((t) => t.id !== id);
+    return delay(undefined, 0);
+  },
+
   async listRecurring() {
     return delay([...recurring].sort((a, b) => a.nextDate.localeCompare(b.nextDate)), 60);
   },
 
   async saveRecurring(input) {
-    if (!input.vendorName.trim()) throw { code: "VALIDATION", message: "Enter who you pay." } satisfies ApiError;
     if (!Number.isInteger(input.amountMinor) || input.amountMinor <= 0) throw { code: "VALIDATION", message: "Enter an amount greater than 0." } satisfies ApiError;
     const rule: RecurringRule = { ...input, vendorName: input.vendorName.trim(), id: input.id ?? `rec-${crypto.randomUUID()}` };
     await saveRecords("recurring", [rule]);
@@ -683,13 +720,13 @@ export const mockApi: Api = {
   },
 
   async createExpense(input: ExpenseInput) {
-    const vendor = vendorFor(input.vendorName);
-    learnCategory(vendor, input.categoryId, input.status);
+    const payee = payeeFor(input.vendorName, input.description, input.categoryId);
+    learnCategory(payee.vendor, input.categoryId, input.status);
     const expense: Expense = {
       ...input,
       ...(await newIdentity()),
-      vendorId: vendor.id,
-      vendorName: vendor.name,
+      vendorId: payee.vendorId,
+      vendorName: payee.vendorName,
       recurring: input.recurring ?? false,
       needsReview: false,
     };
@@ -725,11 +762,12 @@ export const mockApi: Api = {
     }
     const idx = expenses.findIndex((e) => e.id === id);
     if (idx < 0) throw { code: "NOT_FOUND", message: "That expense no longer exists." } satisfies ApiError;
-    const vendor = patch.vendorName ? vendorFor(patch.vendorName) : undefined;
+    const merged = { ...expenses[idx], ...patch };
+    // A vendor given (or cleared) in the patch decides who it was paid to; otherwise keep it.
+    const payee = patch.vendorName !== undefined ? payeeFor(patch.vendorName, merged.description, merged.categoryId) : undefined;
     const updated: Expense = {
-      ...expenses[idx],
-      ...patch,
-      ...(vendor ? { vendorId: vendor.id, vendorName: vendor.name } : {}),
+      ...merged,
+      ...(payee ? { vendorId: payee.vendorId, vendorName: payee.vendorName } : {}),
     } as Expense;
     await persistSaved([updated]);
     expenses = expenses.map((e) => (e.id === id ? updated : e));

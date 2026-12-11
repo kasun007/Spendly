@@ -4,6 +4,7 @@ import type {
   BudgetMonth,
   Category,
   CategoryInput,
+  ExpenseTemplate,
   CategoryStat,
   Income,
   IncomeInput,
@@ -66,6 +67,10 @@ export interface Api {
   deleteBudget(id: string): Promise<void>;
 
   report(range: DateRange): Promise<ReportData>;
+
+  listTemplates(): Promise<ExpenseTemplate[]>;
+  saveTemplate(t: Omit<ExpenseTemplate, "id"> & { id?: string }): Promise<ExpenseTemplate>;
+  deleteTemplate(id: string): Promise<void>;
 
   listRecurring(): Promise<RecurringRule[]>;
   saveRecurring(rule: Omit<RecurringRule, "id"> & { id?: string }): Promise<RecurringRule>;

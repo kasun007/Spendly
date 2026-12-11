@@ -96,8 +96,9 @@ export function quickToExpense(q: QuickExpense, vendorId: string, projectName?: 
     number: "Phone draft",
     date: q.date,
     vendorId,
-    vendorName: q.vendor,
-    description: q.note ?? "Quick expense from phone",
+    // No vendor (e.g. rent): shown by its note until approved, then by description or category.
+    vendorName: q.vendor.trim() || q.note?.trim() || "No vendor",
+    description: q.note ?? (q.vendor.trim() ? "Quick expense from phone" : ""),
     categoryId: q.categoryId,
     paymentMethod: q.paymentMethod as PaymentMethod,
     status: "draft",

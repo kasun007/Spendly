@@ -43,6 +43,7 @@ pub fn router(state: AppState) -> Router {
         .route("/income/quick", post(create_income).get(list_income))
         .route("/budgets", get(budgets))
         .route("/desktop-data", get(desktop_data))
+        .route("/templates", get(templates))
         .route("/summary", get(summary))
         .route("/categories", get(categories))
         .route("/vendors", get(vendors))
@@ -321,9 +322,9 @@ fn validate_quick(s: &AppState, q: &QuickExpenseRequest) -> ApiResult<()> {
     if chrono::NaiveDate::parse_from_str(&q.date, "%Y-%m-%d").is_err() {
         return bad("date must be YYYY-MM-DD.");
     }
-    let vendor = q.vendor.trim();
-    if vendor.is_empty() || vendor.chars().count() > 120 {
-        return bad("vendor is required (up to 120 characters).");
+    // Optional: rent, fees and the like have no vendor.
+    if q.vendor.trim().chars().count() > 120 {
+        return bad("vendor must be up to 120 characters.");
     }
     if !s.categories().iter().any(|c| c.id == q.category_id && c.kind == "expense") {
         return bad("Unknown categoryId.");
@@ -513,6 +514,16 @@ async fn desktop_data(
         None => (Vec::new(), Vec::new()),
     };
     Ok(Json(super::summary::desktop_data(&expenses, &income, &device.id, q.limit.unwrap_or(30).clamp(1, 200))))
+}
+
+/// Saved (reusable) expenses set up on the desktop, e.g. Rent, for one-tap entry on the phone.
+async fn templates(State(s): State<AppState>, _d: AuthDevice) -> ApiResult<Json<Vec<serde_json::Value>>> {
+    let list = match &s.ledger {
+        Some(l) => l.list("template").map_err(ApiError::Internal)?,
+        None => Vec::new(),
+    };
+    // Deleted seed records are kept as tombstones; never send those.
+    Ok(Json(list.into_iter().filter(|v| v.get("deleted").is_none()).collect()))
 }
 
 /* ---------- Reference data ---------- */

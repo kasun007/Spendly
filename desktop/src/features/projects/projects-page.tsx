@@ -138,8 +138,8 @@ function ProjectCard({ project: p }: { project: ProjectDetail }) {
                 <td className="px-5 py-2.5 num">{formatDate(q.date)}</td>
                 <td className="max-w-[260px] px-3 py-2.5">
                   <div className="flex items-center gap-1">
-                    <span className={cn("truncate font-medium", q.status === "discarded" && "line-through")}>{q.vendor}</span>
-                    {q.photoId && <PhotoButton receiptId={q.photoId} label={`${q.vendor} · ${formatMoney(q.amountMinor)}`} />}
+                    <span className={cn("truncate font-medium", q.status === "discarded" && "line-through", !q.vendor.trim() && "text-muted-foreground")}>{q.vendor.trim() || q.note || "No vendor"}</span>
+                    {q.photoId && <PhotoButton receiptId={q.photoId} label={`${q.vendor.trim() || q.note || "No vendor"} · ${formatMoney(q.amountMinor)}`} />}
                   </div>
                   {q.note && <div className="truncate text-xs text-muted-foreground">{q.note}</div>}
                 </td>
@@ -157,7 +157,7 @@ function ProjectCard({ project: p }: { project: ProjectDetail }) {
                         size="sm"
                         variant="outline"
                         className="h-7 px-2.5 text-xs"
-                        aria-label={`Discard ${q.vendor}`}
+                        aria-label={`Discard ${q.vendor.trim() || q.note || "this expense"}`}
                         disabled={discard.isPending || approveAll.isPending}
                         onClick={() => discard.mutate([toExpense(q).id])}
                       >

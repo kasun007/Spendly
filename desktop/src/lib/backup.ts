@@ -16,7 +16,7 @@ export interface BackupFile {
   records: Record<LedgerKind, { id: string }[]>;
 }
 
-const KINDS: LedgerKind[] = ["expense", "income", "category", "vendor", "budget", "recurring"];
+const KINDS: LedgerKind[] = ["expense", "income", "category", "vendor", "budget", "recurring", "template"];
 const CURRENCIES: CurrencyCode[] = ["LKR", "USD", "EUR", "GBP", "INR"];
 
 export async function createBackup(settings: AppSettings): Promise<BackupFile> {
@@ -68,6 +68,7 @@ export function describeBackup(b: BackupFile): string {
     vendor: ["vendor change", "vendor changes"],
     budget: ["budget", "budgets"],
     recurring: ["recurring expense", "recurring expenses"],
+    template: ["saved expense", "saved expenses"],
   };
   const parts = KINDS.map((k) => {
     const n = b.records[k].filter((r) => !("deleted" in r)).length;

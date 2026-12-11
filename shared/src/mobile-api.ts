@@ -366,3 +366,17 @@ export interface PairedDevice {
   uploadCount: number;
   connected: boolean;
 }
+
+/** GET /api/v1/templates: saved expenses set up on the desktop (e.g. Rent) for one-tap entry. */
+export interface ExpenseTemplate {
+  id: string;
+  name: string;
+  /** Empty when there's no vendor. */
+  vendorName: string;
+  description: string;
+  categoryId: string;
+  paymentMethod: string;
+  amountMinor: number;
+  currency: string;
+  note?: string;
+}

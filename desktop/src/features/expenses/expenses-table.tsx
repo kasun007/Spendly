@@ -24,7 +24,6 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useOverlayOpen, useUi } from "@/app/ui-state";
 import {
   CategoryDot,
-  CategoryLabel,
   Money,
   StatusBadge,
 } from "@/components/common";
@@ -194,7 +193,7 @@ export function ExpensesTable({
         header: "Category",
         size: 150,
         enableSorting: false,
-        cell: (c) => <CategoryLabel id={c.getValue()} />,
+        cell: (c) => <CategoryPill id={c.getValue()} />,
       }),
       col.accessor("paymentMethod", {
         header: "Payment",
@@ -231,7 +230,7 @@ export function ExpensesTable({
           const e = c.row.original;
           return (
             <span className="flex flex-col items-end leading-tight">
-              <Money minor={c.getValue()} className="font-medium" />
+              <Money minor={c.getValue()} className="font-semibold" />
               {e.originalCurrency && e.originalAmountMinor != null && (
                 <span className="text-[11px] text-muted-foreground num" title={`1 ${e.originalCurrency} = ${e.fxRate} ${e.currency}`}>
                   {formatMoney(e.originalAmountMinor, e.originalCurrency)}
@@ -539,7 +538,7 @@ export function ExpensesTable({
                       openEditExpense(row.original);
                     }}
                     className={cn(
-                      "h-11 cursor-pointer border-b last:border-b-0 hover:bg-muted",
+                      "h-11 cursor-pointer border-b transition-colors last:border-b-0 hover:bg-brand-soft/40",
                       row.getIsSelected() &&
                         "bg-brand-soft hover:bg-brand-soft",
                       i === active && "shadow-[inset_2px_0_0_var(--brand)]",
@@ -687,5 +686,20 @@ export function TableSkeleton() {
         </div>
       ))}
     </div>
+  );
+}
+
+/** Category as a pill tinted in its own colour, so categories are easy to scan down the list. */
+function CategoryPill({ id }: { id: string }) {
+  const c = useCategoryMap().get(id);
+  if (!c) return <span className="text-muted-foreground">—</span>;
+  return (
+    <span
+      className="inline-flex max-w-full items-center gap-1.5 rounded-full px-2 py-0.5 text-[12px] font-medium"
+      style={{ background: `color-mix(in srgb, ${c.color} 13%, transparent)` }}
+    >
+      <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: c.color }} />
+      <span className="truncate text-foreground">{c.name}</span>
+    </span>
   );
 }

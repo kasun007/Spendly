@@ -14,6 +14,7 @@ import { useCategoryMap, useExpenses } from "@/lib/queries";
 import type { Expense, ExpenseFilters, ExpenseView } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { FilterBar, type GroupBy } from "./filter-bar";
+import { ExpenseSummary } from "./expense-summary";
 import { RecurringPanel } from "./recurring-panel";
 import { ExpensesTable, TableSkeleton } from "./expenses-table";
 
@@ -24,6 +25,15 @@ const VIEWS: { id: ExpenseView; label: string }[] = [
   { id: "drafts", label: "Drafts" },
   { id: "review", label: "Needs review" },
 ];
+
+/** Count colours: the views that need action stand out. */
+const VIEW_BADGE: Record<ExpenseView, string> = {
+  all: "bg-brand-soft text-brand",
+  unpaid: "bg-warning-soft text-warning",
+  recurring: "bg-muted text-foreground",
+  drafts: "bg-brand-soft text-brand",
+  review: "bg-destructive/10 text-destructive",
+};
 
 export function ExpensesPage() {
   const [params, setParams] = useSearchParams();
@@ -71,16 +81,7 @@ export function ExpensesPage() {
     <div className="mx-auto flex max-w-[1360px] flex-col gap-4 px-7 pt-6 pb-10">
       <PageTitle
         title="Expenses"
-        summary={
-          data ? (
-            <>
-              {data.total} expense{data.total === 1 ? "" : "s"} · {formatMoney(data.sumMinor)} total
-              {data.unpaidMinor > 0 && <> · <span className="text-warning">{formatMoney(data.unpaidMinor)} unpaid</span></>}
-            </>
-          ) : (
-            " "
-          )
-        }
+        summary="Everything you've spent. The cards follow the view and filters below."
         actions={
           <>
             <Button variant="outline" className="h-[34px]" onClick={() => data && exportRows(data.rows, "expenses")}>
@@ -99,7 +100,9 @@ export function ExpensesPage() {
         }
       />
 
-      <div role="tablist" aria-label="Saved views" className="-mb-px flex items-center gap-5 border-b">
+      {data ? <ExpenseSummary data={data} categories={categories} /> : <div className="h-[106px]" />}
+
+      <div role="tablist" aria-label="Saved views" className="flex flex-wrap items-center gap-1.5">
         {VIEWS.map((v) => {
           const active = v.id === view;
           const count = data?.viewCounts[v.id];
@@ -110,12 +113,21 @@ export function ExpensesPage() {
               aria-selected={active}
               onClick={() => update(v.id, filters)}
               className={cn(
-                "-mb-px flex h-9 items-center gap-1.5 border-b-2 border-transparent text-[13px] text-muted-foreground transition-colors hover:text-foreground",
-                active && "border-foreground font-medium text-foreground",
+                "flex h-8 items-center gap-2 rounded-full border px-3.5 text-[13px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+                active && "border-foreground bg-foreground font-medium text-background hover:bg-foreground hover:text-background",
               )}
             >
               {v.label}
-              {count !== undefined && <span className="text-xs text-muted-foreground num">{count}</span>}
+              {count !== undefined && (
+                <span
+                  className={cn(
+                    "min-w-5 rounded-full px-1.5 py-px text-center text-[11px] font-medium num",
+                    active ? "bg-background/20 text-background" : count > 0 ? VIEW_BADGE[v.id] : "bg-muted text-muted-foreground",
+                  )}
+                >
+                  {count}
+                </span>
+              )}
             </button>
           );
         })}

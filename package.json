@@ -1,6 +1,7 @@
 {
   "name": "spendly-monorepo",
   "private": true,
+  "license": "GPL-3.0-or-later",
   "description": "Spendly: desktop (Tauri) + mobile companion (Expo). Each app has its own install; see README.",
   "scripts": {
     "desktop:install": "npm --prefix desktop install",

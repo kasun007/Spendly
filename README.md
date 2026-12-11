@@ -22,6 +22,7 @@ Spendly keeps all your financial records on **your own computer**. The phone app
 10. [Troubleshooting](#troubleshooting)
 11. [For developers](#for-developers)
 12. [Project structure and docs](#project-structure-and-docs)
+13. [Licence](#licence)
 
 ---
 
@@ -271,3 +272,21 @@ From the repository root, `npm run desktop:test` and `npm run mobile:typecheck` 
 - [UI design spec](docs/design-spec.md)
 - [Phone companion design](docs/mobile-companion.md)
 - [Desktop README](desktop/README.md) · [Phone README](mobile/README.md)
+
+## Licence
+
+Copyright © 2026 Kasun Wickramanayake
+
+Spendly is free software: you can redistribute it and/or modify it under the terms of the
+**GNU General Public License** as published by the Free Software Foundation, either **version 3** of the
+License, or (at your option) any later version.
+
+Spendly is distributed in the hope that it will be useful, but **without any warranty**; without even the
+implied warranty of merchantability or fitness for a particular purpose. See the
+[GNU General Public License](LICENSE) for more details.
+
+In short: you may use, study, share and change Spendly. If you distribute it, or a modified version, you
+must do so under the same licence and make the source code available.
+
+Third-party libraries keep their own licences (MIT, Apache-2.0, ISC and BSD; the bundled Inter font is
+under the SIL Open Font License 1.1). All are compatible with the GPL.

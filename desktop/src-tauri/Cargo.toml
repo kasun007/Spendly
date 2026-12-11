@@ -3,6 +3,7 @@ name = "spendly"
 version = "0.1.0"
 description = "Offline-first expense tracker with receipt scanning"
 authors = ["Kasun Wickramanayake"]
+license = "GPL-3.0-or-later"
 edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

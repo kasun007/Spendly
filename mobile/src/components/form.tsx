@@ -102,7 +102,10 @@ export function CategoryPicker({
         )}
       </View>
       {adding && (
-        <View style={{ flexDirection: "row", gap: space.sm, alignItems: "center" }}>
+        <View style={{ gap: space.md, padding: space.md, borderRadius: radius.lg, borderWidth: 1, borderColor: c.brand, backgroundColor: c.brandSoft }}>
+          <T size={14} weight="600">
+            New category
+          </T>
           <TextInput
             autoFocus
             value={name}
@@ -110,15 +113,15 @@ export function CategoryPicker({
             onSubmitEditing={submitNew}
             returnKeyType="done"
             maxLength={40}
-            placeholder="Category name, e.g. Rental income"
+            placeholder="e.g. Rental income"
             placeholderTextColor={c.textMuted}
             accessibilityLabel="New category name"
-            style={{ flex: 1, minHeight: 44, borderWidth: 1, borderColor: c.brand, borderRadius: radius.md, paddingHorizontal: space.md, color: c.text, backgroundColor: c.card, fontSize: 15 }}
+            style={{ minHeight: 56, borderWidth: 1, borderColor: c.border, borderRadius: radius.md, paddingHorizontal: space.lg, color: c.text, backgroundColor: c.card, fontSize: 18 }}
           />
-          <Button title="Add" kind="brand" onPress={submitNew} disabled={!name.trim()} />
-          <Pressable accessibilityRole="button" accessibilityLabel="Cancel" hitSlop={8} onPress={() => setAdding(false)}>
-            <Feather name="x" size={20} color={c.textMuted} />
-          </Pressable>
+          <View style={{ flexDirection: "row", gap: space.sm }}>
+            <Button title="Cancel" kind="outline" onPress={() => setAdding(false)} style={{ flex: 1 }} />
+            <Button title="Add category" kind="brand" icon="plus" onPress={submitNew} disabled={!name.trim()} style={{ flex: 2 }} />
+          </View>
         </View>
       )}
     </View>
